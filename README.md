@@ -14,7 +14,7 @@ Hosted free tiers pause idle projects, demand a card, or shut down. FrancoBase i
 
 ## Features
 
-- **Auth** — `/auth/v1/*` GoTrue-compatible shapes, so `@supabase/supabase-js` works: signup, anonymous auth, refresh-token rotation with reuse detection, magic links + 6-digit OTP, password recovery, email confirmation, MFA TOTP, admin user CRUD with bans.
+- **Auth** — `/auth/v1/*` GoTrue-compatible shapes, so `@supabase/supabase-js` works: signup, anonymous auth, refresh-token rotation with reuse detection, magic links + 6-digit OTP, Google OAuth (`signInWithOAuth`), password recovery, email confirmation, MFA TOTP, admin user CRUD with bans.
 - **REST** — real PostgREST: tables become endpoints with filters, ordering, pagination, embedded joins; RLS decides what each role sees.
 - **Storage** — buckets with RLS, upload/download/list/move/copy, public URLs, HMAC signed URLs (≤7 days), signed uploads.
 - **Realtime** — WebSocket broadcast + presence + Postgres change streaming via logical replication, with slot self-healing and client resync events.
@@ -52,7 +52,7 @@ const { data } = await supabase.from("todos").select("*");
 
 ## Honest gaps vs Supabase
 
-No OAuth provider gallery yet, no GraphQL, no image transforms / S3 protocol / TUS resumable uploads, realtime is not Phoenix-protocol compatible, no branching/PITR/read replicas. You operate it — no support desk, no SLA. Free-tier hosting cold-starts after idle.
+Google OAuth only (no full provider gallery yet), no GraphQL, no image transforms / S3 protocol / TUS resumable uploads, realtime is not Phoenix-protocol compatible, no branching/PITR/read replicas. You operate it — no support desk, no SLA. Free-tier hosting cold-starts after idle.
 
 ## Hosted Pro
 
