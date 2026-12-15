@@ -20,6 +20,9 @@ const authLib = require("./lib/auth");
 const storageLib = require("./lib/storage");
 const adminLib = require("./lib/admin");
 const aiLib = require("./lib/ai");
+const functionsLib = require("./lib/functions");
+const graphqlLib = require("./lib/graphql");
+const storagePlusLib = require("./lib/storage-plus");
 
 const ENV = loadEnv();
 const CONFIG = JSON.parse(fs.readFileSync(path.join(FB, "config.json"), "utf8"));
@@ -582,6 +585,21 @@ const server = http.createServer(async (req, res) => {
     // stays in core; adminLib returns false for it.
     if (parts[0] === "admin" || parts[0] === "vectors") {
       if (await adminLib.handle(req, res, parts, url, HELPERS)) return;
+      return send(res, 404, { ok: false, error: "not found" });
+    }
+    if ((parts[0] === "functions" && parts[1] === "v1") ||
+        (parts[0] === "admin" && parts[1] === "functions")) {
+      if (await functionsLib.handle(req, res, parts, url, HELPERS)) return;
+      return send(res, 404, { ok: false, error: "not found" });
+    }
+    if (parts[0] === "storage" && parts[1] === "v1" &&
+        (parts[2] === "render" || parts[2] === "s3" ||
+         (parts[2] === "upload" && parts[3] === "resumable"))) {
+      if (await storagePlusLib.handle(req, res, parts, url, HELPERS)) return;
+      return send(res, 404, { ok: false, error: "not found" });
+    }
+    if (parts[0] === "graphql") {
+      if (await graphqlLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "not found" });
     }
     if (parts[0] === "ai") {
