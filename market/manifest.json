@@ -1,0 +1,26 @@
+{
+  "auth": "public",
+  "description": "VaultMarket \u2014 API-first marketplace for AI builders: listings, semantic search, metered downloads, API keys",
+  "enabled": true,
+  "env": [
+    "FB_JWT_SECRET",
+    "SUPABASE_URL",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "FB_APP_DB_PASSWORD",
+    "FB_PG_BIN",
+    "FB_PG_HOST",
+    "FB_PG_PORT",
+    "FB_PG_DATABASE",
+    "FB_PG_USER",
+    "PGSSLMODE",
+    "FB_PUBLIC_URL"
+  ],
+  "name": "market",
+  "port": 8300,
+  "routes": {
+    "/market": 8300
+  },
+  "server": "run.ts",
+  "type": "deno",
+  "version": "0.1.0"
+}
