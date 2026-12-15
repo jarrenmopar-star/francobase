@@ -1,6 +1,6 @@
 # FrancoBase
 
-**A free, self-hosted Supabase alternative.** PostgreSQL + PostgREST REST API with row-level security, GoTrue-style auth (email/password, magic links, TOTP MFA), storage buckets with signed URLs, realtime WebSockets (broadcast, presence, Postgres changes), and pgvector semantic search with automatic embeddings — in one Docker container, with a dashboard. No idle-project pausing, no credit card, your data in your Postgres.
+**A free, self-hosted Supabase alternative.** PostgreSQL + PostgREST REST API with row-level security, GoTrue-style auth (email/password, magic links, TOTP MFA, Google + GitHub OAuth, passkeys), storage buckets with signed URLs + S3 protocol + TUS resumable uploads + image transforms, realtime WebSockets (broadcast, presence, Postgres changes), Edge Functions, GraphQL, pgvector semantic search with automatic embeddings, and an AI-native layer (MCP server for agents, RAG chat-with-your-data BYOK, auto-embed triggers) — in one Docker container, with a dashboard. No idle-project pausing, no credit card, your data in your Postgres.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy)
 
@@ -14,9 +14,12 @@ Hosted free tiers pause idle projects, demand a card, or shut down. FrancoBase i
 
 ## Features
 
-- **Auth** — `/auth/v1/*` GoTrue-compatible shapes, so `@supabase/supabase-js` works: signup, anonymous auth, refresh-token rotation with reuse detection, magic links + 6-digit OTP, Google OAuth (`signInWithOAuth`), password recovery, email confirmation, MFA TOTP, admin user CRUD with bans.
+- **Auth** — `/auth/v1/*` GoTrue-compatible shapes, so `@supabase/supabase-js` works: signup, anonymous auth, refresh-token rotation with reuse detection, magic links + 6-digit OTP, Google + GitHub OAuth (`signInWithOAuth`; Discord code-ready), passkeys (WebAuthn), password recovery, email confirmation, MFA TOTP, admin user CRUD with bans.
 - **REST** — real PostgREST: tables become endpoints with filters, ordering, pagination, embedded joins; RLS decides what each role sees.
-- **Storage** — buckets with RLS, upload/download/list/move/copy, public URLs, HMAC signed URLs (≤7 days), signed uploads.
+- **Storage** — buckets with RLS, upload/download/list/move/copy, public URLs, HMAC signed URLs (≤7 days), signed uploads, S3 protocol (SigV4), TUS resumable uploads, image transforms.
+- **Edge Functions + GraphQL** — deploy/invoke JS functions (Deno sandbox, versioning); pg_graphql-style GraphQL endpoint with RLS.
+- **AI-native** — MCP server so AI agents can query/manage your backend, RAG chat-with-your-data (bring your own key, incl. local Ollama), auto-embedding triggers on table writes. Supabase doesn't ship this.
+- **Templates + cost view** — todo/blog/chat/store app templates with RLS included; `/admin/cost` usage vs free-tier limits.
 - **Realtime** — WebSocket broadcast + presence + Postgres change streaming via logical replication, with slot self-healing and client resync events.
 - **Vector search** — pgvector HNSW cosine search by vector or plain text (Gemini Embedding free tier), async embedding queue with dead-letter state.
 - **Admin** — service-role SQL endpoint with safety rails, table/stats/log inspection, webhooks + scheduled jobs with attempts/backoff/dead-letter.
@@ -52,7 +55,7 @@ const { data } = await supabase.from("todos").select("*");
 
 ## Honest gaps vs Supabase
 
-Google OAuth only (no full provider gallery yet), no GraphQL, no image transforms / S3 protocol / TUS resumable uploads, realtime is not Phoenix-protocol compatible, no branching/PITR/read replicas. You operate it — no support desk, no SLA. Free-tier hosting cold-starts after idle.
+Discord OAuth code-ready but not live on the hosted demo yet, no phone OTP, realtime is not Phoenix-protocol compatible, no branching/PITR/read replicas UI yet. You operate it — no support desk, no SLA. Free-tier hosting cold-starts after idle.
 
 ## Hosted Pro
 
