@@ -10,11 +10,13 @@
 //   GET|POST /auth/v1/admin/users   GET|PUT|DELETE /auth/v1/admin/users/:id  (service_role)
 //   GET|POST /auth/v1/factors       POST /auth/v1/factors/:id/challenge|verify
 //   DELETE /auth/v1/factors/:id     (TOTP MFA, RFC 6238, Node crypto only)
+//   GET  /auth/v1/authorize?provider=google&redirect_to=..  (OAuth)
+//   GET  /auth/v1/callback          (OAuth code exchange -> session fragment)
 // The same v1 routes also answer under /auth/* (without the v1 segment).
 //
 // Email is never sent from core: flows queue rows in auth.mail_queue and
 // bin/mail-worker.py drains them via Resend. Action links point at
-// FB_SITE_URL (default http://localhost:8080) + /auth/v1/verify?...
+// FB_SITE_URL (default https://relay.wantprompt.com) + /auth/v1/verify?...
 // Env flags: FB_AUTH_CONFIRM=1 requires email confirmation before login
 // (default off: signup auto-confirms so existing apps keep working);
 // FB_AUTH_DEV_LINKS=1 echoes action_link in signup/recover/otp responses
@@ -62,7 +64,7 @@ function secret(c) {
   return s;
 }
 function siteUrl(c) {
-  return String(c.env.FB_SITE_URL || "http://localhost:8080").replace(/\/+$/, "");
+  return String(c.env.FB_SITE_URL || "https://relay.wantprompt.com").replace(/\/+$/, "");
 }
 function confirmRequired(c) { return c.env.FB_AUTH_CONFIRM === "1"; }
 function devLinks(c) { return c.env.FB_AUTH_DEV_LINKS === "1"; }
@@ -837,6 +839,147 @@ async function handleFactors(c, req, res, rest) {
   return v1Error(res, c, 404, "not_found", "unknown factors route");
 }
 
+
+// ---------- OAuth (Google, GoTrue-compatible) ----------
+// GET /auth/v1/authorize?provider=google&redirect_to=<url>  -> 302 Google
+// GET /auth/v1/callback?code=..&state=.. -> 302 redirect_to#access_token=..
+// Env: FB_GOOGLE_CLIENT_ID, FB_GOOGLE_CLIENT_SECRET (provider disabled
+// without both), FB_AUTH_REDIRECT_ALLOWLIST (comma-separated URL prefixes;
+// redirect_to must match one, else falls back to FB_SITE_URL — open
+// redirect protection). State is HMAC-signed, 10-min expiry, stateless.
+// id_token verified via Google tokeninfo (aud/iss/exp/email_verified).
+// FB_GOOGLE_TOKEN_URL / FB_GOOGLE_TOKENINFO_URL override endpoints (tests).
+function oauthRedirectAllowed(c, redirectTo) {
+  const fallback = siteUrl(c) + "/dashboard";
+  if (!redirectTo) return fallback;
+  let u; try { u = new URL(redirectTo); } catch { return fallback; }
+  if (!/^https?:$/.test(u.protocol)) return fallback;
+  const allow = String(c.env.FB_AUTH_REDIRECT_ALLOWLIST || "")
+    .split(",").map((x) => x.trim()).filter(Boolean);
+  const site = siteUrl(c);
+  if (redirectTo.startsWith(site + "/") || redirectTo === site) return redirectTo;
+  if (allow.some((a) => redirectTo.startsWith(a))) return redirectTo;
+  return fallback;
+}
+function oauthState(c, redirectTo) {
+  const payload = Buffer.from(JSON.stringify({
+    r: redirectTo, n: crypto.randomBytes(12).toString("hex"),
+    exp: Math.floor(Date.now() / 1000) + 600,
+  })).toString("base64url");
+  const sig = crypto.createHmac("sha256", secret(c)).update(payload).digest("base64url");
+  return payload + "." + sig;
+}
+function oauthStateVerify(c, state) {
+  const [payload, sig] = String(state || "").split(".");
+  if (!payload || !sig) return null;
+  const expect = crypto.createHmac("sha256", secret(c)).update(payload).digest("base64url");
+  const a = Buffer.from(sig), b = Buffer.from(expect);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const d = JSON.parse(Buffer.from(payload, "base64url").toString());
+    if (!d.exp || d.exp < Math.floor(Date.now() / 1000)) return null;
+    return d;
+  } catch { return null; }
+}
+function redirect302(res, location) {
+  res.writeHead(302, { Location: location, "Cache-Control": "no-store" });
+  res.end();
+}
+async function handleAuthorize(c, req, res, url) {
+  const provider = url.searchParams.get("provider") || "";
+  if (provider !== "google")
+    return v1Error(res, c, 400, "validation_failed", "unsupported provider: " + provider);
+  const clientId = c.env.FB_GOOGLE_CLIENT_ID;
+  if (!clientId || !c.env.FB_GOOGLE_CLIENT_SECRET)
+    return v1Error(res, c, 400, "provider_disabled", "google provider is not enabled");
+  const redirectTo = oauthRedirectAllowed(c, url.searchParams.get("redirect_to"));
+  const authUrl = new URL(c.env.FB_GOOGLE_AUTH_URL || "https://accounts.google.com/o/oauth2/v2/auth");
+  authUrl.searchParams.set("client_id", clientId);
+  authUrl.searchParams.set("redirect_uri", siteUrl(c) + "/auth/v1/callback");
+  authUrl.searchParams.set("response_type", "code");
+  authUrl.searchParams.set("scope", "openid email profile");
+  authUrl.searchParams.set("state", oauthState(c, redirectTo));
+  authUrl.searchParams.set("access_type", "online");
+  authUrl.searchParams.set("prompt", "select_account");
+  return redirect302(res, authUrl.toString());
+}
+async function handleOAuthCallback(c, req, res, url) {
+  const fail = (msg) => {
+    const st = oauthStateVerify(c, url.searchParams.get("state"));
+    const base = st ? oauthRedirectAllowed(c, st.r) : siteUrl(c) + "/dashboard";
+    return redirect302(res, base + "#error=server_error&error_description=" + encodeURIComponent(msg));
+  };
+  const code = url.searchParams.get("code");
+  const st = oauthStateVerify(c, url.searchParams.get("state"));
+  if (!code || !st) return fail("invalid oauth state");
+  const clientId = c.env.FB_GOOGLE_CLIENT_ID;
+  if (!clientId || !c.env.FB_GOOGLE_CLIENT_SECRET) return fail("google provider is not enabled");
+  let claims;
+  try {
+    const tokenRes = await fetch(c.env.FB_GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code, client_id: clientId, client_secret: c.env.FB_GOOGLE_CLIENT_SECRET,
+        redirect_uri: siteUrl(c) + "/auth/v1/callback", grant_type: "authorization_code",
+      }),
+    });
+    const tok = await tokenRes.json().catch(() => ({}));
+    if (!tokenRes.ok || !tok.id_token) return fail("google token exchange failed");
+    const infoRes = await fetch(
+      (c.env.FB_GOOGLE_TOKENINFO_URL || "https://oauth2.googleapis.com/tokeninfo") +
+      "?id_token=" + encodeURIComponent(tok.id_token));
+    claims = await infoRes.json().catch(() => ({}));
+    if (!infoRes.ok) return fail("google id_token verification failed");
+  } catch { return fail("google oauth unreachable"); }
+  const email = String(claims.email || "").trim().toLowerCase();
+  if (claims.aud !== clientId) return fail("id_token audience mismatch");
+  if (!["accounts.google.com", "https://accounts.google.com"].includes(claims.iss))
+    return fail("id_token issuer mismatch");
+  if (!claims.exp || Number(claims.exp) < Math.floor(Date.now() / 1000))
+    return fail("id_token expired");
+  if (!EMAIL_RE.test(email) || String(claims.email_verified) !== "true")
+    return fail("google email not verified");
+  // Find by identity, else by verified email (account linking), else create.
+  let user = null;
+  const idRows = await c.db.query(
+    `SELECT user_id FROM auth.identities WHERE provider = 'google' AND provider_id = ${c.db.lit(String(claims.sub || ""))}`).catch(() => []);
+  if (idRows[0]) user = await getUserById(c, idRows[0].user_id);
+  if (!user) user = await getUserByEmail(c, email);
+  const profile = { full_name: claims.name || undefined, avatar_url: claims.picture || undefined };
+  if (!user) {
+    const rows = await c.db.queryReturning(
+      `INSERT INTO auth.users (email, password_hash, role, user_metadata, app_metadata, email_confirmed_at) ` +
+      `VALUES (${c.db.lit(email)}, NULL, 'authenticated', ` +
+      `${c.db.lit(JSON.stringify(profile))}::jsonb, ` +
+      `${c.db.lit(JSON.stringify({ provider: "google", providers: ["google"] }))}::jsonb, now()) RETURNING ${USER_COLS}`);
+    user = rows[0];
+  } else {
+    if (isBanned(user)) return fail("user is banned");
+    const providers = Array.from(new Set([...(user.app_metadata?.providers || ["email"]), "google"]));
+    const appMeta = { ...(user.app_metadata || {}), provider: "google", providers };
+    const rows = await c.db.queryReturning(
+      `UPDATE auth.users SET app_metadata = ${c.db.lit(JSON.stringify(appMeta))}::jsonb, ` +
+      `email_confirmed_at = COALESCE(email_confirmed_at, now()), updated_at = now() ` +
+      `WHERE id = ${c.db.lit(user.id)} RETURNING ${USER_COLS}`);
+    user = rows[0] || user;
+  }
+  await c.db.queryReturning(
+    `INSERT INTO auth.identities (user_id, provider, provider_id, identity_data) VALUES ` +
+    `(${c.db.lit(user.id)}, 'google', ${c.db.lit(String(claims.sub || ""))}, ` +
+    `${c.db.lit(JSON.stringify({ email, email_verified: true, name: claims.name || null, picture: claims.picture || null }))}::jsonb) ` +
+    `ON CONFLICT (provider, provider_id) DO UPDATE SET identity_data = EXCLUDED.identity_data, updated_at = now() RETURNING id`
+  ).catch(() => []);
+  await touchSignIn(c, user.id);
+  const session = await sessionResponse(c, user);
+  const frag = new URLSearchParams({
+    access_token: session.access_token, refresh_token: session.refresh_token,
+    expires_in: String(session.expires_in), expires_at: String(session.expires_at),
+    token_type: "bearer", provider_token: "", type: "signup",
+  });
+  return redirect302(res, oauthRedirectAllowed(c, st.r) + "#" + frag.toString());
+}
+
 // ---------- router ----------
 // parts = url.pathname.split("/").filter(Boolean), e.g. ["auth","v1","token"].
 // Returns true when the request was handled (including 404s under /auth),
@@ -865,6 +1008,8 @@ async function handle(req, res, parts, url, helpers) {
     else if ((req.method === "POST" || req.method === "GET") && rest[0] === "verify" && rest.length === 1) await handleVerify(c, req, res, url);
     else if (rest[0] === "admin" && rest[1] === "users") await handleAdmin(c, req, res, rest.slice(1), url);
     else if (rest[0] === "factors") await handleFactors(c, req, res, rest);
+    else if (req.method === "GET" && rest[0] === "authorize" && rest.length === 1) await handleAuthorize(c, req, res, url);
+    else if (req.method === "GET" && rest[0] === "callback" && rest.length === 1) await handleOAuthCallback(c, req, res, url);
     else if (legacy) legacyError(res, c, 404, "unknown auth route");
     else v1Error(res, c, 404, "not_found", "unknown auth route");
   } catch (e) {
