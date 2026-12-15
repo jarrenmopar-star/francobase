@@ -19,6 +19,7 @@ const jwt = require("./lib/jwt");
 const authLib = require("./lib/auth");
 const storageLib = require("./lib/storage");
 const adminLib = require("./lib/admin");
+const aiLib = require("./lib/ai");
 
 const ENV = loadEnv();
 const CONFIG = JSON.parse(fs.readFileSync(path.join(FB, "config.json"), "utf8"));
@@ -583,7 +584,11 @@ const server = http.createServer(async (req, res) => {
       if (await adminLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "not found" });
     }
-    if (url.pathname === "/dashboard" && req.method === "GET") {
+    if (parts[0] === "ai") {
+  if (await aiLib.handle(req, res, parts, url, HELPERS)) return;
+  return send(res, 404, { ok: false, error: "not found" });
+}
+if (url.pathname === "/dashboard" && req.method === "GET") {
       try {
         const html = fs.readFileSync(path.join(__dirname, "dashboard.html"), "utf8");
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "access-control-allow-origin": "*" });
