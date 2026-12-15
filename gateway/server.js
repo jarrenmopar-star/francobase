@@ -25,6 +25,7 @@ const graphqlLib = require("./lib/graphql");
 const storagePlusLib = require("./lib/storage-plus");
 const templatesLib = require("./lib/templates");
 const passkeyLib = require("./lib/passkey");
+const branchesPhoneLib = require("./lib/branches-phone");
 
 const ENV = loadEnv();
 const CONFIG = JSON.parse(fs.readFileSync(path.join(FB, "config.json"), "utf8"));
@@ -575,6 +576,13 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true, role, sub, rows, note: "ran inside a rolled-back transaction — no data was changed" });
       } catch (e) { return send(res, 400, { ok: false, error: e.message }); }
     }
+    if ((parts[0] === "admin" && parts[1] === "branches") ||
+        (parts[0] === "auth" && parts[1] === "v1" &&
+         ((parts[2] === "otp" && parts[3] === "phone") ||
+          (parts[2] === "verify" && parts[3] === "phone")))) {
+      if (await branchesPhoneLib.handle(req, res, parts, url, HELPERS)) return;
+      return send(res, 404, { ok: false, error: "not found" });
+    }
     if (parts[0] === "auth" && parts[1] === "v1" && parts[2] === "passkey") {
       if (await passkeyLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "not found" });
@@ -590,7 +598,7 @@ const server = http.createServer(async (req, res) => {
     // Admin API + vector search (2026-12-06). /admin/rls-simulate above
     // stays in core; adminLib returns false for it.
     if (parts[0] === "vectors" ||
-        (parts[0] === "admin" && !["functions", "templates", "cost"].includes(parts[1]))) {
+        (parts[0] === "admin" && !["functions", "templates", "cost", "branches"].includes(parts[1]))) {
       if (await adminLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "not found" });
     }
