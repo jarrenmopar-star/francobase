@@ -23,6 +23,8 @@ const aiLib = require("./lib/ai");
 const functionsLib = require("./lib/functions");
 const graphqlLib = require("./lib/graphql");
 const storagePlusLib = require("./lib/storage-plus");
+const templatesLib = require("./lib/templates");
+const passkeyLib = require("./lib/passkey");
 
 const ENV = loadEnv();
 const CONFIG = JSON.parse(fs.readFileSync(path.join(FB, "config.json"), "utf8"));
@@ -573,6 +575,10 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true, role, sub, rows, note: "ran inside a rolled-back transaction — no data was changed" });
       } catch (e) { return send(res, 400, { ok: false, error: e.message }); }
     }
+    if (parts[0] === "auth" && parts[1] === "v1" && parts[2] === "passkey") {
+      if (await passkeyLib.handle(req, res, parts, url, HELPERS)) return;
+      return send(res, 404, { ok: false, error: "not found" });
+    }
     if (parts[0] === "auth") {
       if (await authLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "unknown auth route" });
@@ -585,6 +591,10 @@ const server = http.createServer(async (req, res) => {
     // stays in core; adminLib returns false for it.
     if (parts[0] === "admin" || parts[0] === "vectors") {
       if (await adminLib.handle(req, res, parts, url, HELPERS)) return;
+      return send(res, 404, { ok: false, error: "not found" });
+    }
+    if (parts[0] === "admin" && (parts[1] === "templates" || parts[1] === "cost")) {
+      if (await templatesLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "not found" });
     }
     if ((parts[0] === "functions" && parts[1] === "v1") ||
