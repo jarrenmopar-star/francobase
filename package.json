@@ -1,1 +1,11 @@
-{"bin":{"francobase":"bin/francobase.mjs"},"description":"FrancoBase — lean self-hosted Supabase-style BaaS: Postgres, REST, Auth (OAuth), Storage (S3/TUS/transforms), Realtime, Edge Functions, GraphQL, vectors + AI-native MCP/RAG.","homepage":"https://wantprompt.com/francobase.html","keywords":["baas","supabase-alternative","postgres","postgrest","self-hosted","mcp","graphql"],"license":"MIT","name":"francobase","repository":"github:jarrenmopar-star/francobase","version":"1.4.0"}
+{
+  "name": "francobase",
+  "version": "1.5.0",
+  "description": "FrancoBase — lean self-hosted Supabase-style BaaS: Postgres, REST, Auth (OAuth), Storage (S3/TUS/transforms), Realtime, Edge Functions, GraphQL, vectors + AI-native MCP/RAG.",
+  "bin": { "francobase": "bin/francobase.mjs" },
+  "files": ["bin/francobase.mjs", "README.md", "LICENSE"],
+  "license": "MIT",
+  "homepage": "https://wantprompt.com/francobase.html",
+  "repository": "github:jarrenmopar-star/francobase",
+  "keywords": ["baas", "supabase-alternative", "postgres", "postgrest", "self-hosted", "mcp", "graphql"]
+}
