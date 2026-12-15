@@ -589,7 +589,8 @@ const server = http.createServer(async (req, res) => {
     }
     // Admin API + vector search (2026-12-06). /admin/rls-simulate above
     // stays in core; adminLib returns false for it.
-    if (parts[0] === "admin" || parts[0] === "vectors") {
+    if (parts[0] === "vectors" ||
+        (parts[0] === "admin" && !["functions", "templates", "cost"].includes(parts[1]))) {
       if (await adminLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "not found" });
     }
