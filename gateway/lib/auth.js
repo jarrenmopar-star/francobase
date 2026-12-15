@@ -840,15 +840,37 @@ async function handleFactors(c, req, res, rest) {
 }
 
 
-// ---------- OAuth (Google, GoTrue-compatible) ----------
-// GET /auth/v1/authorize?provider=google&redirect_to=<url>  -> 302 Google
+// ---------- OAuth (Google/GitHub/Discord, GoTrue-compatible) ----------
+// GET /auth/v1/authorize?provider=<p>&redirect_to=<url>  -> 302 provider
 // GET /auth/v1/callback?code=..&state=.. -> 302 redirect_to#access_token=..
-// Env: FB_GOOGLE_CLIENT_ID, FB_GOOGLE_CLIENT_SECRET (provider disabled
-// without both), FB_AUTH_REDIRECT_ALLOWLIST (comma-separated URL prefixes;
-// redirect_to must match one, else falls back to FB_SITE_URL — open
-// redirect protection). State is HMAC-signed, 10-min expiry, stateless.
-// id_token verified via Google tokeninfo (aud/iss/exp/email_verified).
-// FB_GOOGLE_TOKEN_URL / FB_GOOGLE_TOKENINFO_URL override endpoints (tests).
+// Env per provider: FB_<P>_CLIENT_ID / FB_<P>_CLIENT_SECRET (disabled
+// without both). FB_AUTH_REDIRECT_ALLOWLIST = comma URL prefixes;
+// redirect_to must match one or FB_SITE_URL (open-redirect protection).
+// State HMAC-signed, 10-min expiry, stateless. Google id_token verified
+// via tokeninfo; GitHub/Discord via their user APIs (verified email only).
+// FB_<P>_TOKEN_URL etc. override endpoints (tests).
+const OAUTH_PROVIDERS = {
+  google: {
+    authUrl: (c) => c.env.FB_GOOGLE_AUTH_URL || "https://accounts.google.com/o/oauth2/v2/auth",
+    scope: "openid email profile",
+    extra: { access_type: "online", prompt: "select_account" },
+  },
+  github: {
+    authUrl: (c) => c.env.FB_GITHUB_AUTH_URL || "https://github.com/login/oauth/authorize",
+    scope: "read:user user:email",
+    extra: {},
+  },
+  discord: {
+    authUrl: (c) => c.env.FB_DISCORD_AUTH_URL || "https://discord.com/oauth2/authorize",
+    scope: "identify email",
+    extra: {},
+  },
+};
+function oauthCreds(c, provider) {
+  const P = provider.toUpperCase();
+  const id = c.env[`FB_${P}_CLIENT_ID`], secret = c.env[`FB_${P}_CLIENT_SECRET`];
+  return id && secret ? { id, secret } : null;
+}
 function oauthRedirectAllowed(c, redirectTo) {
   const fallback = siteUrl(c) + "/dashboard";
   if (!redirectTo) return fallback;
@@ -861,9 +883,9 @@ function oauthRedirectAllowed(c, redirectTo) {
   if (allow.some((a) => redirectTo.startsWith(a))) return redirectTo;
   return fallback;
 }
-function oauthState(c, redirectTo) {
+function oauthState(c, provider, redirectTo) {
   const payload = Buffer.from(JSON.stringify({
-    r: redirectTo, n: crypto.randomBytes(12).toString("hex"),
+    p: provider, r: redirectTo, n: crypto.randomBytes(12).toString("hex"),
     exp: Math.floor(Date.now() / 1000) + 600,
   })).toString("base64url");
   const sig = crypto.createHmac("sha256", secret(c)).update(payload).digest("base64url");
@@ -887,77 +909,116 @@ function redirect302(res, location) {
 }
 async function handleAuthorize(c, req, res, url) {
   const provider = url.searchParams.get("provider") || "";
-  if (provider !== "google")
-    return v1Error(res, c, 400, "validation_failed", "unsupported provider: " + provider);
-  const clientId = c.env.FB_GOOGLE_CLIENT_ID;
-  if (!clientId || !c.env.FB_GOOGLE_CLIENT_SECRET)
-    return v1Error(res, c, 400, "provider_disabled", "google provider is not enabled");
+  const cfg = OAUTH_PROVIDERS[provider];
+  if (!cfg) return v1Error(res, c, 400, "validation_failed", "unsupported provider: " + provider);
+  const creds = oauthCreds(c, provider);
+  if (!creds) return v1Error(res, c, 400, "provider_disabled", provider + " provider is not enabled");
   const redirectTo = oauthRedirectAllowed(c, url.searchParams.get("redirect_to"));
-  const authUrl = new URL(c.env.FB_GOOGLE_AUTH_URL || "https://accounts.google.com/o/oauth2/v2/auth");
-  authUrl.searchParams.set("client_id", clientId);
+  const authUrl = new URL(cfg.authUrl(c));
+  authUrl.searchParams.set("client_id", creds.id);
   authUrl.searchParams.set("redirect_uri", siteUrl(c) + "/auth/v1/callback");
   authUrl.searchParams.set("response_type", "code");
-  authUrl.searchParams.set("scope", "openid email profile");
-  authUrl.searchParams.set("state", oauthState(c, redirectTo));
-  authUrl.searchParams.set("access_type", "online");
-  authUrl.searchParams.set("prompt", "select_account");
+  authUrl.searchParams.set("scope", cfg.scope);
+  authUrl.searchParams.set("state", oauthState(c, provider, redirectTo));
+  for (const [k, v] of Object.entries(cfg.extra)) authUrl.searchParams.set(k, v);
   return redirect302(res, authUrl.toString());
 }
+// Returns {email, sub, name, picture} or throws Error with user-safe msg.
+async function oauthProfile(c, provider, code, creds) {
+  const redirectUri = siteUrl(c) + "/auth/v1/callback";
+  if (provider === "google") {
+    const tokenRes = await fetch(c.env.FB_GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code, client_id: creds.id, client_secret: creds.secret,
+        redirect_uri: redirectUri, grant_type: "authorization_code" }),
+    });
+    const tok = await tokenRes.json().catch(() => ({}));
+    if (!tokenRes.ok || !tok.id_token) throw new Error("google token exchange failed");
+    const infoRes = await fetch(
+      (c.env.FB_GOOGLE_TOKENINFO_URL || "https://oauth2.googleapis.com/tokeninfo") +
+      "?id_token=" + encodeURIComponent(tok.id_token));
+    const claims = await infoRes.json().catch(() => ({}));
+    if (!infoRes.ok) throw new Error("google id_token verification failed");
+    if (claims.aud !== creds.id) throw new Error("id_token audience mismatch");
+    if (!["accounts.google.com", "https://accounts.google.com"].includes(claims.iss))
+      throw new Error("id_token issuer mismatch");
+    if (!claims.exp || Number(claims.exp) < Math.floor(Date.now() / 1000))
+      throw new Error("id_token expired");
+    if (String(claims.email_verified) !== "true") throw new Error("google email not verified");
+    return { email: claims.email, sub: String(claims.sub || ""), name: claims.name, picture: claims.picture };
+  }
+  if (provider === "github") {
+    const tokenRes = await fetch(c.env.FB_GITHUB_TOKEN_URL || "https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ code, client_id: creds.id, client_secret: creds.secret, redirect_uri: redirectUri }),
+    });
+    const tok = await tokenRes.json().catch(() => ({}));
+    if (!tokenRes.ok || !tok.access_token) throw new Error("github token exchange failed");
+    const api = c.env.FB_GITHUB_API_URL || "https://api.github.com";
+    const gh = { Authorization: "Bearer " + tok.access_token, Accept: "application/vnd.github+json", "User-Agent": "FrancoBase" };
+    const userRes = await fetch(api + "/user", { headers: gh });
+    const ghUser = await userRes.json().catch(() => ({}));
+    if (!userRes.ok || !ghUser.id) throw new Error("github user fetch failed");
+    const emailsRes = await fetch(api + "/user/emails", { headers: gh });
+    const emails = await emailsRes.json().catch(() => []);
+    const primary = Array.isArray(emails)
+      ? emails.find((e) => e.primary && e.verified) || emails.find((e) => e.verified) : null;
+    if (!primary) throw new Error("github email not verified");
+    return { email: primary.email, sub: String(ghUser.id), name: ghUser.name || ghUser.login, picture: ghUser.avatar_url };
+  }
+  if (provider === "discord") {
+    const tokenRes = await fetch(c.env.FB_DISCORD_TOKEN_URL || "https://discord.com/api/oauth2/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code, client_id: creds.id, client_secret: creds.secret,
+        redirect_uri: redirectUri, grant_type: "authorization_code" }),
+    });
+    const tok = await tokenRes.json().catch(() => ({}));
+    if (!tokenRes.ok || !tok.access_token) throw new Error("discord token exchange failed");
+    const api = c.env.FB_DISCORD_API_URL || "https://discord.com/api";
+    const userRes = await fetch(api + "/users/@me", { headers: { Authorization: "Bearer " + tok.access_token } });
+    const dUser = await userRes.json().catch(() => ({}));
+    if (!userRes.ok || !dUser.id) throw new Error("discord user fetch failed");
+    if (!dUser.verified || !dUser.email) throw new Error("discord email not verified");
+    return { email: dUser.email, sub: String(dUser.id),
+      name: dUser.global_name || dUser.username,
+      picture: dUser.avatar ? `https://cdn.discordapp.com/avatars/${dUser.id}/${dUser.avatar}.png` : undefined };
+  }
+  throw new Error("unsupported provider");
+}
 async function handleOAuthCallback(c, req, res, url) {
+  const st = oauthStateVerify(c, url.searchParams.get("state"));
   const fail = (msg) => {
-    const st = oauthStateVerify(c, url.searchParams.get("state"));
     const base = st ? oauthRedirectAllowed(c, st.r) : siteUrl(c) + "/dashboard";
     return redirect302(res, base + "#error=server_error&error_description=" + encodeURIComponent(msg));
   };
   const code = url.searchParams.get("code");
-  const st = oauthStateVerify(c, url.searchParams.get("state"));
-  if (!code || !st) return fail("invalid oauth state");
-  const clientId = c.env.FB_GOOGLE_CLIENT_ID;
-  if (!clientId || !c.env.FB_GOOGLE_CLIENT_SECRET) return fail("google provider is not enabled");
-  let claims;
-  try {
-    const tokenRes = await fetch(c.env.FB_GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        code, client_id: clientId, client_secret: c.env.FB_GOOGLE_CLIENT_SECRET,
-        redirect_uri: siteUrl(c) + "/auth/v1/callback", grant_type: "authorization_code",
-      }),
-    });
-    const tok = await tokenRes.json().catch(() => ({}));
-    if (!tokenRes.ok || !tok.id_token) return fail("google token exchange failed");
-    const infoRes = await fetch(
-      (c.env.FB_GOOGLE_TOKENINFO_URL || "https://oauth2.googleapis.com/tokeninfo") +
-      "?id_token=" + encodeURIComponent(tok.id_token));
-    claims = await infoRes.json().catch(() => ({}));
-    if (!infoRes.ok) return fail("google id_token verification failed");
-  } catch { return fail("google oauth unreachable"); }
-  const email = String(claims.email || "").trim().toLowerCase();
-  if (claims.aud !== clientId) return fail("id_token audience mismatch");
-  if (!["accounts.google.com", "https://accounts.google.com"].includes(claims.iss))
-    return fail("id_token issuer mismatch");
-  if (!claims.exp || Number(claims.exp) < Math.floor(Date.now() / 1000))
-    return fail("id_token expired");
-  if (!EMAIL_RE.test(email) || String(claims.email_verified) !== "true")
-    return fail("google email not verified");
-  // Find by identity, else by verified email (account linking), else create.
+  if (!code || !st || !OAUTH_PROVIDERS[st.p]) return fail("invalid oauth state");
+  const provider = st.p;
+  const creds = oauthCreds(c, provider);
+  if (!creds) return fail(provider + " provider is not enabled");
+  let profile;
+  try { profile = await oauthProfile(c, provider, code, creds); }
+  catch (e) { return fail(e.message || "oauth failed"); }
+  const email = String(profile.email || "").trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) return fail(provider + " email not verified");
   let user = null;
   const idRows = await c.db.query(
-    `SELECT user_id FROM auth.identities WHERE provider = 'google' AND provider_id = ${c.db.lit(String(claims.sub || ""))}`).catch(() => []);
+    `SELECT user_id FROM auth.identities WHERE provider = ${c.db.lit(provider)} AND provider_id = ${c.db.lit(profile.sub)}`).catch(() => []);
   if (idRows[0]) user = await getUserById(c, idRows[0].user_id);
   if (!user) user = await getUserByEmail(c, email);
-  const profile = { full_name: claims.name || undefined, avatar_url: claims.picture || undefined };
+  const userProfile = { full_name: profile.name || undefined, avatar_url: profile.picture || undefined };
   if (!user) {
     const rows = await c.db.queryReturning(
       `INSERT INTO auth.users (email, password_hash, role, user_metadata, app_metadata, email_confirmed_at) ` +
       `VALUES (${c.db.lit(email)}, NULL, 'authenticated', ` +
-      `${c.db.lit(JSON.stringify(profile))}::jsonb, ` +
-      `${c.db.lit(JSON.stringify({ provider: "google", providers: ["google"] }))}::jsonb, now()) RETURNING ${USER_COLS}`);
+      `${c.db.lit(JSON.stringify(userProfile))}::jsonb, ` +
+      `${c.db.lit(JSON.stringify({ provider, providers: [provider] }))}::jsonb, now()) RETURNING ${USER_COLS}`);
     user = rows[0];
   } else {
     if (isBanned(user)) return fail("user is banned");
-    const providers = Array.from(new Set([...(user.app_metadata?.providers || ["email"]), "google"]));
-    const appMeta = { ...(user.app_metadata || {}), provider: "google", providers };
+    const providers = Array.from(new Set([...(user.app_metadata?.providers || ["email"]), provider]));
+    const appMeta = { ...(user.app_metadata || {}), provider, providers };
     const rows = await c.db.queryReturning(
       `UPDATE auth.users SET app_metadata = ${c.db.lit(JSON.stringify(appMeta))}::jsonb, ` +
       `email_confirmed_at = COALESCE(email_confirmed_at, now()), updated_at = now() ` +
@@ -966,8 +1027,8 @@ async function handleOAuthCallback(c, req, res, url) {
   }
   await c.db.queryReturning(
     `INSERT INTO auth.identities (user_id, provider, provider_id, identity_data) VALUES ` +
-    `(${c.db.lit(user.id)}, 'google', ${c.db.lit(String(claims.sub || ""))}, ` +
-    `${c.db.lit(JSON.stringify({ email, email_verified: true, name: claims.name || null, picture: claims.picture || null }))}::jsonb) ` +
+    `(${c.db.lit(user.id)}, ${c.db.lit(provider)}, ${c.db.lit(profile.sub)}, ` +
+    `${c.db.lit(JSON.stringify({ email, email_verified: true, name: profile.name || null, picture: profile.picture || null }))}::jsonb) ` +
     `ON CONFLICT (provider, provider_id) DO UPDATE SET identity_data = EXCLUDED.identity_data, updated_at = now() RETURNING id`
   ).catch(() => []);
   await touchSignIn(c, user.id);
