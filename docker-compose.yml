@@ -1,0 +1,37 @@
+# FrancoBase local stack: Postgres (pgvector) + FrancoBase container.
+# Usage: cp .env.example .env, set passwords, docker compose up --build
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: francobase
+      POSTGRES_PASSWORD: ${FB_PG_SUPER_PASSWORD:?set in .env}
+    command: ["postgres", "-c", "wal_level=logical"]
+    volumes:
+      - fbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  francobase:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:10000"
+    environment:
+      PORT: "10000"
+      FB_JWT_SECRET: ${FB_JWT_SECRET:?set in .env, 32+ chars}
+      FB_PG_HOST: db
+      FB_PG_PORT: "5432"
+      FB_PG_DATABASE: francobase
+      FB_PG_USER: francobase_app
+      FB_APP_DB_PASSWORD: ${FB_APP_DB_PASSWORD:?set in .env}
+      FB_REPL_PASSWORD: ${FB_REPL_PASSWORD:?set in .env}
+      FB_AUTHENTICATOR_PASSWORD: ${FB_AUTHENTICATOR_PASSWORD:?set in .env}
+      PGSSLMODE: disable
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+volumes:
+  fbdata:

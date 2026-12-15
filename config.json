@@ -1,0 +1,113 @@
+{
+  "modules": {
+    "realtime": {
+      "auth": "public",
+      "description": "Realtime: pgoutput logical replication -> permission-checked WebSockets (broadcast only rows the subscriber could SELECT)",
+      "enabled": true,
+      "env": [
+        "FB_JWT_SECRET",
+        "FB_REPL_PASSWORD"
+      ],
+      "name": "realtime",
+      "port": 8200,
+      "routes": {
+        "/realtime": 8200
+      },
+      "server": "run.ts",
+      "tables": {
+        "pulse": "task_id",
+        "ram": "pointer",
+        "traps": "id"
+      },
+      "type": "deno",
+      "version": "1.0.0"
+    },
+    "iso-test": {
+      "auth": "required",
+      "description": "Module iso-test",
+      "enabled": false,
+      "env": [],
+      "handler": "handler.ts",
+      "name": "iso-test",
+      "port": 8201,
+      "routes": {
+        "/iso-test": 8201
+      },
+      "sandbox": "deno-host",
+      "server": "run.ts",
+      "timeout_ms": 10000,
+      "type": "deno",
+      "version": "0.1.0"
+    },
+    "market": {
+      "auth": "public",
+      "description": "VaultMarket \u2014 API-first marketplace for AI builders: listings, semantic search, metered downloads, API keys",
+      "enabled": true,
+      "env": [
+        "FB_JWT_SECRET",
+        "SUPABASE_URL",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "FB_APP_DB_PASSWORD",
+        "FB_PG_BIN",
+        "FB_PG_HOST",
+        "FB_PG_PORT",
+        "FB_PG_DATABASE",
+        "FB_PG_USER",
+        "PGSSLMODE",
+        "FB_PUBLIC_URL"
+      ],
+      "name": "market",
+      "port": 8300,
+      "routes": {
+        "/market": 8300
+      },
+      "server": "run.ts",
+      "type": "deno",
+      "version": "0.1.0"
+    },
+    "tools": {
+      "auth": "public",
+      "description": "FrancoBase demo tools \u2014 Semantic Notes (vectors), Live Poll (realtime), File Drop (storage), Guestbook (auth+RLS), JSON Bin (REST)",
+      "enabled": true,
+      "env": [
+        "FB_JWT_SECRET",
+        "SUPABASE_URL",
+        "SUPABASE_SERVICE_ROLE_KEY",
+        "FB_APP_DB_PASSWORD",
+        "FB_PG_BIN",
+        "FB_PG_HOST",
+        "FB_PG_PORT",
+        "FB_PG_DATABASE",
+        "FB_PG_USER",
+        "PGSSLMODE",
+        "FB_PUBLIC_URL"
+      ],
+      "name": "tools",
+      "port": 8400,
+      "routes": {
+        "/tools": 8400
+      },
+      "server": "run.ts",
+      "type": "deno",
+      "version": "0.1.0"
+    }
+  },
+  "ports": {
+    "core": 8080,
+    "postgres": 5432,
+    "postgrest": 3000
+  },
+  "storage": {
+    "buckets": {
+      "private": {
+        "description": "Auth required for read and write",
+        "public": false
+      },
+      "public": {
+        "description": "Anon-readable files; uploads need auth",
+        "public": true
+      }
+    }
+  },
+  "version": "1.0.0"
+}

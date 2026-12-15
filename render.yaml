@@ -1,0 +1,33 @@
+# Render Blueprint for FrancoBase (free Docker web service).
+# One secret only: FB_JWT_SECRET (Render generates it). The core, PostgREST,
+# realtime and relay all verify JWTs against this ONE value — do NOT create
+# a second PGRST_JWT_SECRET; two different secrets would break JWT
+# verification between the core and PostgREST.
+# Passwords are sync:false — set them in the Render dashboard (URL-safe
+# only: A-Za-z0-9-_ , 32+ chars). They must match the passwords used in the
+# Neon bootstrap (sql/neon-bootstrap.sql). Never commit a value here.
+services:
+  - type: web
+    name: francobase
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: FB_JWT_SECRET
+        generateValue: true
+      - key: FB_PG_HOST
+        sync: false
+      - key: FB_PG_PORT
+        value: "5432"
+      - key: FB_PG_DATABASE
+        value: neondb
+      - key: FB_PG_USER
+        value: francobase_app
+      - key: FB_APP_DB_PASSWORD
+        sync: false
+      - key: FB_REPL_PASSWORD
+        sync: false
+      - key: FB_AUTHENTICATOR_PASSWORD
+        sync: false
+      - key: NEON_DIRECT_URL
+        sync: false

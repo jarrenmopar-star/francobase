@@ -1,0 +1,63 @@
+# FrancoBase
+
+**A free, self-hosted Supabase alternative.** PostgreSQL + PostgREST REST API with row-level security, GoTrue-style auth (email/password, magic links, TOTP MFA), storage buckets with signed URLs, realtime WebSockets (broadcast, presence, Postgres changes), and pgvector semantic search with automatic embeddings — in one Docker container, with a dashboard. No idle-project pausing, no credit card, your data in your Postgres.
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy)
+
+- **Live demo (read-only, no key):** https://francobase-render.onrender.com/dashboard → "Try Demo"
+- **Demo tools:** https://wantprompt.com/tools.html (semantic notes, live poll, file drop, guestbook, JSON bin — all running on FrancoBase)
+- **Landing page:** https://wantprompt.com/francobase.html
+
+## Why
+
+Hosted free tiers pause idle projects, demand a card, or shut down. FrancoBase is the lean backend a small app actually needs, self-hosted for $0 on free tiers (Neon Postgres + Render) or on any box with Docker.
+
+## Features
+
+- **Auth** — `/auth/v1/*` GoTrue-compatible shapes, so `@supabase/supabase-js` works: signup, anonymous auth, refresh-token rotation with reuse detection, magic links + 6-digit OTP, password recovery, email confirmation, MFA TOTP, admin user CRUD with bans.
+- **REST** — real PostgREST: tables become endpoints with filters, ordering, pagination, embedded joins; RLS decides what each role sees.
+- **Storage** — buckets with RLS, upload/download/list/move/copy, public URLs, HMAC signed URLs (≤7 days), signed uploads.
+- **Realtime** — WebSocket broadcast + presence + Postgres change streaming via logical replication, with slot self-healing and client resync events.
+- **Vector search** — pgvector HNSW cosine search by vector or plain text (Gemini Embedding free tier), async embedding queue with dead-letter state.
+- **Admin** — service-role SQL endpoint with safety rails, table/stats/log inspection, webhooks + scheduled jobs with attempts/backoff/dead-letter.
+- **Dashboard** — single HTML file, zero external requests. Includes a read-only demo mode.
+- **Modules** — pluggable Deno processes (marketplace + demo tools included as examples).
+
+## Quickstart (Render + Neon, $0)
+
+1. Create a free [Neon](https://neon.tech) Postgres project; enable logical replication.
+2. Run `sql/neon-bootstrap.sql` against it (creates roles), then apply `sql/migrations/*.sql` in order.
+3. Deploy this repo to Render (blueprint in `render.yaml`): set `FB_PG_HOST`, `FB_APP_DB_PASSWORD`, `FB_REPL_PASSWORD`, `FB_AUTHENTICATOR_PASSWORD`, `NEON_DIRECT_URL`. `FB_JWT_SECRET` is generated for you — one secret total.
+4. Open `/dashboard`, paste your service_role key (minted at boot; see logs / `gateway/mint-keys.js`), or click **Try Demo**.
+
+## Quickstart (Docker Compose, local Postgres)
+
+```bash
+cp .env.example .env   # set passwords + FB_JWT_SECRET (32+ chars)
+docker compose up -d db
+./bin/bootstrap-local.sh
+docker compose up --build
+# dashboard at http://localhost:8080/dashboard
+```
+
+## Using it from your app
+
+FrancoBase speaks Supabase shapes. Point supabase-js at your instance:
+
+```js
+import { createClient } from "@supabase/supabase-js";
+const supabase = createClient("https://your-francobase.example.com", ANON_KEY);
+const { data } = await supabase.from("todos").select("*");
+```
+
+## Honest gaps vs Supabase
+
+No OAuth provider gallery yet, no GraphQL, no image transforms / S3 protocol / TUS resumable uploads, realtime is not Phoenix-protocol compatible, no branching/PITR/read replicas. You operate it — no support desk, no SLA. Free-tier hosting cold-starts after idle.
+
+## Hosted Pro
+
+Don't want to run it? A hosted tier with backups and support is in the works — see https://wantprompt.com/francobase.html.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
