@@ -123,6 +123,7 @@ td .cell.json{cursor:pointer}
     </div>
     <button id="connect-btn" class="primary">Connect</button>
     <button id="demo-btn" style="margin-top:10px;width:100%">Try Demo (Read-Only)</button>
+    <button id="google-btn" style="margin-top:10px;width:100%">Continue with Google</button>
     <p class="muted" style="margin:8px 0 0;font-size:12px">No key needed — browse tables and the REST API as the RLS-bound anon role. Admin tabs stay locked.</p>
   </div>
 </div>
@@ -394,6 +395,27 @@ $("#demo-btn").addEventListener("click", function () {
     $("#connect-error").innerHTML = '<div class="err-box">' + esc(e.message) + "</div>";
   });
 });
+$("#google-btn").addEventListener("click", function () {
+  var base = $("#base-input").value.trim().replace(/\/$/, "");
+  location.href = base + "/auth/v1/authorize?provider=google&redirect_to=" +
+    encodeURIComponent(location.origin + location.pathname);
+});
+(function () {
+  // OAuth callback lands here with #access_token=... (or #error=...)
+  if (!location.hash || location.hash.length < 2) return;
+  var frag = new URLSearchParams(location.hash.slice(1));
+  if (frag.get("error")) {
+    $("#connect-error").innerHTML = '<div class="err-box">Google sign-in failed: ' +
+      esc(frag.get("error_description") || frag.get("error")) + "</div>";
+    history.replaceState(null, "", location.pathname);
+    return;
+  }
+  var token = frag.get("access_token");
+  if (token) {
+    history.replaceState(null, "", location.pathname);
+    tryConnect(token, "", false);
+  }
+})();
 $("#disconnect-btn").addEventListener("click", disconnect);
 
 /* ---------- tabs ---------- */
