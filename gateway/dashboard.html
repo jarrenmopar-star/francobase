@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FrancoBase Dashboard</title>
+<style>
+:root{--bg:#0b0f14;--panel:#111823;--panel2:#16202e;--line:#223146;--text:#e6edf3;--muted:#8b9bb4;--accent:#3ecf8e;--accent2:#2ea36f;--danger:#f85149;--warn:#d29922;--info:#58a6ff;--radius:10px}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--info)}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:8px;padding:7px 14px}
+button:hover{border-color:var(--accent2)}
+button.primary{background:var(--accent2);border-color:var(--accent2);color:#04150c;font-weight:600}
+button.primary:hover{background:var(--accent)}
+button.danger{background:transparent;border-color:var(--danger);color:var(--danger)}
+button.danger:hover{background:rgba(248,81,73,.12)}
+button.small{padding:3px 10px;font-size:12.5px}
+button:disabled{opacity:.5;cursor:not-allowed}
+input,select,textarea{font:inherit;background:#0d141f;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent2)}
+label{display:block;font-size:12.5px;color:var(--muted);margin:0 0 4px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.muted{color:var(--muted)} .small{font-size:12.5px}
+.hidden{display:none!important}
+/* connect */
+#connect{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.connect-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:32px;width:100%;max-width:460px}
+.connect-card h1{margin:0 0 4px;font-size:24px}
+.connect-card h1 span{color:var(--accent)}
+.connect-card .field{margin:16px 0}
+.connect-card button{width:100%;padding:11px;margin-top:6px}
+.err-box{background:rgba(248,81,73,.1);border:1px solid var(--danger);color:#ffb4ae;border-radius:8px;padding:10px 12px;margin:12px 0;white-space:pre-wrap;word-break:break-word}
+.warn-box{background:rgba(210,153,34,.1);border:1px solid var(--warn);color:#f0d48a;border-radius:8px;padding:12px 14px;margin:12px 0}
+/* layout */
+#app{display:flex;min-height:100vh}
+#sidebar{width:210px;flex:0 0 210px;background:var(--panel);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh}
+#sidebar .logo{font-size:18px;font-weight:700;padding:2px 10px 16px}
+#sidebar .logo span{color:var(--accent)}
+.nav-btn{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:none;border:none;border-radius:8px;padding:9px 10px;color:var(--muted);font-weight:500}
+.nav-btn:hover{background:var(--panel2);color:var(--text)}
+.nav-btn.active{background:rgba(62,207,142,.13);color:var(--accent)}
+#sidebar .spacer{flex:1}
+#main{flex:1;min-width:0;display:flex;flex-direction:column}
+#topbar{display:flex;align-items:center;gap:12px;padding:12px 22px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+#topbar h2{margin:0;font-size:17px;flex:1}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--muted);display:inline-block}
+.dot.ok{background:var(--accent);box-shadow:0 0 7px var(--accent)}
+.dot.bad{background:var(--danger);box-shadow:0 0 7px var(--danger)}
+.badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:600;border:1px solid var(--line);color:var(--muted)}
+.badge.service{color:#04150c;background:var(--accent);border-color:var(--accent)}
+.badge.anon{color:var(--warn);border-color:var(--warn)}
+.badge.up{color:var(--accent);border-color:var(--accent2)}
+.badge.down{color:var(--danger);border-color:var(--danger)}
+#content{padding:22px;max-width:1280px;width:100%;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:18px}
+.card h3{margin:0 0 12px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-bottom:18px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.stat .v{font-size:24px;font-weight:700}
+.stat .k{color:var(--muted);font-size:12.5px;text-transform:uppercase;letter-spacing:.05em}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:8px 11px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;max-width:340px}
+th{background:var(--panel2);color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:rgba(88,166,255,.04)}
+td .cell{white-space:pre-wrap;word-break:break-word;max-height:74px;overflow:hidden}
+td .cell.expanded{max-height:none}
+td .cell.json{cursor:pointer}
+.null{color:var(--muted);font-style:italic}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.toolbar .grow{flex:1}
+.toolbar select,.toolbar input{width:auto}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
+.check{display:flex;align-items:center;gap:8px;color:var(--text);font-size:13.5px;margin:0}
+.check input{width:auto}
+.empty{padding:36px 18px;text-align:center;color:var(--muted)}
+.loading{padding:36px 18px;text-align:center;color:var(--muted)}
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;vertical-align:-3px;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+#sql-input{min-height:170px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.history-item{padding:7px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:7px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.history-item:hover{border-color:var(--accent2)}
+.split{display:grid;grid-template-columns:250px 1fr;gap:18px;align-items:start}
+.list-item{padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;cursor:pointer;background:var(--panel)}
+.list-item:hover{border-color:var(--accent2)}
+.list-item.active{border-color:var(--accent);background:rgba(62,207,142,.08)}
+/* toasts + modal */
+#toasts{position:fixed;bottom:18px;right:18px;z-index:50;display:flex;flex-direction:column;gap:9px;max-width:min(420px,90vw)}
+.toast{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:9px;padding:11px 14px;box-shadow:0 8px 28px rgba(0,0,0,.5);word-break:break-word}
+.toast.error{border-left-color:var(--danger)}
+#modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:60;display:flex;align-items:center;justify-content:center;padding:18px}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:24px;width:100%;max-width:430px}
+.modal h3{margin:0 0 8px}
+.modal .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+@media(max-width:760px){
+  #app{flex-direction:column}
+  #sidebar{width:100%;flex:none;height:auto;position:static;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px}
+  #sidebar .logo{padding:2px 8px}
+  #sidebar .spacer{display:none}
+  .nav-btn{width:auto;padding:7px 10px}
+  #content{padding:14px}
+  .split{grid-template-columns:1fr}
+  th,td{max-width:200px}
+}
+</style>
+</head>
+<body>
+
+<div id="connect">
+  <div class="connect-card">
+    <h1>Franco<span>Base</span></h1>
+    <p class="muted" style="margin:0">Studio dashboard. Paste your <b>service_role</b> key for full access, or an <b>anon</b> key for read-only browsing. The key is kept in this tab's session storage only — never saved to disk.</p>
+    <div id="connect-error"></div>
+    <div class="field">
+      <label for="base-input">API base URL (blank = same origin)</label>
+      <input id="base-input" class="mono" placeholder="same origin" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="key-input">API key (service_role or anon JWT)</label>
+      <textarea id="key-input" class="mono" rows="4" placeholder="eyJhbGciOi..." autocomplete="off" spellcheck="false"></textarea>
+    </div>
+    <button id="connect-btn" class="primary">Connect</button>
+    <button id="demo-btn" style="margin-top:10px;width:100%">Try Demo (Read-Only)</button>
+    <p class="muted" style="margin:8px 0 0;font-size:12px">No key needed — browse tables and the REST API as the RLS-bound anon role. Admin tabs stay locked.</p>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <nav id="sidebar">
+    <div class="logo">Franco<span>Base</span></div>
+    <button class="nav-btn" data-tab="overview">Overview</button>
+    <button class="nav-btn" data-tab="tables">Tables</button>
+    <button class="nav-btn" data-tab="sql">SQL Editor</button>
+    <button class="nav-btn" data-tab="auth">Auth</button>
+    <button class="nav-btn" data-tab="storage">Storage</button>
+    <button class="nav-btn" data-tab="hooks">Webhooks &amp; Jobs</button>
+    <button class="nav-btn" data-tab="logs">Logs</button>
+    <div class="spacer"></div>
+    <button class="nav-btn" id="disconnect-btn">Disconnect</button>
+  </nav>
+  <div id="main">
+    <div id="topbar">
+      <span class="dot" id="status-dot"></span>
+      <h2 id="tab-title">Overview</h2>
+      <span class="badge" id="role-badge">—</span>
+      <span class="muted small mono" id="base-label"></span>
+    </div>
+    <div id="content"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<div id="modal-root"></div>
+
+<script>
+"use strict";
+/* FrancoBase Studio-lite — vanilla JS, no deps, works offline.
+   Talks to the core gateway APIs. Key lives in sessionStorage only. */
+var state = {
+  base: "", key: "", role: "", tab: "overview",
+  tables: [], currentTable: null, tablePage: 0, pageSize: 50, tableTotal: null,
+  buckets: [], currentBucket: null, prefix: "",
+  sqlHistory: []
+};
+try { state.sqlHistory = JSON.parse(sessionStorage.getItem("fb_sql_history") || "[]"); } catch (e) { state.sqlHistory = []; }
+
+function $(sel, root) { return (root || document).querySelector(sel); }
+function esc(v) {
+  return String(v === null || v === undefined ? "" : v)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function pick(obj, keys, fallback) {
+  if (!obj || typeof obj !== "object") return fallback;
+  for (var i = 0; i < keys.length; i++) {
+    if (obj[keys[i]] !== undefined && obj[keys[i]] !== null) return obj[keys[i]];
+  }
+  return fallback;
+}
+function asArray(data, keys) {
+  if (Array.isArray(data)) return data;
+  if (data && typeof data === "object") {
+    for (var i = 0; i < keys.length; i++) if (Array.isArray(data[keys[i]])) return data[keys[i]];
+    if (data.data && typeof data.data === "object") return asArray(data.data, keys);
+  }
+  return [];
+}
+function fmtBytes(n) {
+  n = Number(n);
+  if (!isFinite(n)) return "—";
+  if (n < 1024) return n + " B";
+  var u = ["KB", "MB", "GB", "TB"], i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return n.toFixed(n >= 100 ? 0 : 1) + " " + u[i];
+}
+function fmtNum(n) {
+  n = Number(n);
+  return isFinite(n) ? n.toLocaleString() : "—";
+}
+function fmtDate(v) {
+  if (!v) return "—";
+  var d = new Date(v);
+  return isNaN(d.getTime()) ? String(v) : d.toLocaleString();
+}
+function cellHtml(v) {
+  if (v === null || v === undefined) return '<span class="null">null</span>';
+  if (typeof v === "object") {
+    var s;
+    try { s = JSON.stringify(v, null, 1); } catch (e) { s = String(v); }
+    return '<div class="cell json mono" title="Click to expand">' + esc(s) + "</div>";
+  }
+  if (typeof v === "boolean") return '<span class="badge ' + (v ? "up" : "down") + '">' + v + "</span>";
+  return '<div class="cell">' + esc(v) + "</div>";
+}
+function genericTable(rows, cols) {
+  if (!rows.length) return '<div class="empty">No rows.</div>';
+  if (!cols || !cols.length) {
+    cols = [];
+    rows.slice(0, 20).forEach(function (r) {
+      if (r && typeof r === "object") Object.keys(r).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); });
+    });
+  }
+  var h = '<div class="table-wrap"><table><thead><tr>' +
+    cols.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "</tr></thead><tbody>";
+  rows.forEach(function (r) {
+    h += "<tr>" + cols.map(function (c) {
+      return "<td>" + cellHtml(r && typeof r === "object" ? r[c] : r) + "</td>";
+    }).join("") + "</tr>";
+  });
+  return h + "</tbody></table></div>";
+}
+function loadingHtml(msg) { return '<div class="loading"><span class="spinner"></span>' + esc(msg || "Loading…") + "</div>"; }
+function emptyHtml(msg) { return '<div class="empty">' + esc(msg) + "</div>"; }
+function needsServiceHtml(what) {
+  return '<div class="warn-box"><b>Needs service_role key.</b> ' + esc(what || "This section") +
+    ' requires admin access. You are connected read-only' + (state.role ? " as <b>" + esc(state.role) + "</b>" : "") +
+    '. Disconnect and reconnect with the service_role key to use it.</div>';
+}
+function errorHtml(err, what) {
+  if (err && (err.status === 401 || err.status === 403)) return needsServiceHtml(what);
+  return '<div class="err-box">' + esc(err && err.message ? err.message : String(err)) + "</div>";
+}
+function toast(msg, isError) {
+  var t = document.createElement("div");
+  t.className = "toast" + (isError ? " error" : "");
+  t.textContent = msg;
+  $("#toasts").appendChild(t);
+  setTimeout(function () { t.remove(); }, isError ? 7000 : 4000);
+}
+function confirmDialog(title, body, confirmLabel) {
+  return new Promise(function (resolve) {
+    var root = $("#modal-root");
+    root.innerHTML = '<div id="modal-bg"><div class="modal"><h3>' + esc(title) + "</h3><p class=\"muted\">" +
+      esc(body) + '</p><div class="actions"><button id="modal-cancel">Cancel</button>' +
+      '<button id="modal-ok" class="danger">' + esc(confirmLabel || "Confirm") + "</button></div></div></div>";
+    function done(v) { root.innerHTML = ""; resolve(v); }
+    $("#modal-cancel").addEventListener("click", function () { done(false); });
+    $("#modal-ok").addEventListener("click", function () { done(true); });
+    $("#modal-bg").addEventListener("click", function (e) { if (e.target.id === "modal-bg") done(false); });
+  });
+}
+
+/* ---------- API ---------- */
+function apiError(status, data, path) {
+  var msg = "";
+  if (data && typeof data === "object") msg = data.message || data.error || data.msg || data.hint || "";
+  if (typeof data === "string" && data) msg = data.slice(0, 300);
+  var e = new Error((msg || ("Request failed (" + status + ")")) + "  [" + path + "]");
+  e.status = status; e.data = data;
+  return e;
+}
+function api(path, opts) {
+  opts = opts || {};
+  var headers = {};
+  if (state.key) { headers["apikey"] = state.key; headers["Authorization"] = "Bearer " + state.key; }
+  if (opts.body !== undefined) headers["content-type"] = "application/json";
+  if (opts.headers) Object.keys(opts.headers).forEach(function (k) { headers[k] = opts.headers[k]; });
+  return fetch(state.base + path, {
+    method: opts.method || "GET",
+    headers: headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+  }).then(function (res) {
+    if (opts.blob) {
+      if (!res.ok) return res.text().then(function (t) { throw apiError(res.status, t, path); });
+      return { status: res.status, data: null, blob: res.blob(), headers: res.headers };
+    }
+    return res.text().then(function (text) {
+      var data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+      if (!res.ok) throw apiError(res.status, data, path);
+      return { status: res.status, data: data, headers: res.headers };
+    });
+  }, function (netErr) {
+    var e = new Error("Network error reaching " + (state.base || "this origin") + path + " — " + netErr.message);
+    e.status = 0;
+    throw e;
+  });
+}
+function decodeRole(jwt) {
+  try {
+    var part = String(jwt).split(".")[1];
+    if (!part) return "";
+    var json = atob(part.replace(/-/g, "+").replace(/_/g, "/"));
+    var claims = JSON.parse(json);
+    return claims.role || "";
+  } catch (e) { return ""; }
+}
+
+/* ---------- connect / disconnect ---------- */
+function setConnected() {
+  $("#connect").classList.add("hidden");
+  $("#app").classList.remove("hidden");
+  var badge = $("#role-badge");
+  badge.textContent = state.role || "connected";
+  badge.className = "badge " + (state.role === "service_role" ? "service" : "anon");
+  $("#base-label").textContent = state.base || location.host;
+  $("#status-dot").className = "dot ok";
+  showTab(state.tab || "overview");
+}
+function disconnect() {
+  sessionStorage.removeItem("fb_key");
+  sessionStorage.removeItem("fb_base");
+  state.key = ""; state.role = "";
+  $("#app").classList.add("hidden");
+  $("#connect").classList.remove("hidden");
+  $("#key-input").value = "";
+  $("#status-dot").className = "dot";
+}
+function tryConnect(key, base, silent) {
+  state.key = key; state.base = (base || "").replace(/\/$/, "");
+  state.role = decodeRole(key);
+  /* Reject malformed keys outright — a non-JWT or unknown role must never
+     fall through into anon mode. */
+  if (String(key).split(".").length !== 3 ||
+      ["anon", "authenticated", "service_role"].indexOf(state.role) === -1) {
+    state.key = ""; state.role = "";
+    if (!silent) {
+      $("#connect-error").innerHTML = '<div class="err-box">' +
+        "That is not a valid FrancoBase API key. Paste the full anon or service_role JWT." + "</div>";
+    }
+    if (silent) { sessionStorage.removeItem("fb_key"); sessionStorage.removeItem("fb_base"); }
+    return Promise.resolve();
+  }
+  var btn = $("#connect-btn");
+  btn.disabled = true; btn.textContent = "Connecting…";
+  return api("/admin/stats").then(function () {
+    sessionStorage.setItem("fb_key", key);
+    sessionStorage.setItem("fb_base", state.base);
+    setConnected();
+    if (!silent) toast("Connected" + (state.role ? " as " + state.role : ""));
+  }).catch(function (err) {
+    if ((err.status === 401 || err.status === 403) && state.role !== "service_role") {
+      /* anon / authenticated key: verify the gateway is reachable, then
+         connect read-only; admin tabs render a needs-service_role state. */
+      return api("/rest/", { headers: { apikey: key } }).then(function () {
+        sessionStorage.setItem("fb_key", key);
+        sessionStorage.setItem("fb_base", state.base);
+        setConnected();
+        if (!silent) toast("Connected read-only as " + state.role + " — admin tabs need service_role");
+      }).catch(function (e2) { throw e2; });
+    }
+    throw err;
+  }).catch(function (err) {
+    state.key = ""; state.role = "";
+    if (!silent) {
+      $("#connect-error").innerHTML = '<div class="err-box">' + esc(
+        err.status === 401 || err.status === 403
+          ? "That key was rejected by /admin/stats (" + err.status + "). Check you pasted the full service_role JWT."
+          : err.message) + "</div>";
+    }
+    if (silent) { sessionStorage.removeItem("fb_key"); sessionStorage.removeItem("fb_base"); }
+  }).then(function () {
+    btn.disabled = false; btn.textContent = "Connect";
+  });
+}
+$("#connect-btn").addEventListener("click", function () {
+  var key = $("#key-input").value.trim();
+  if (!key) { $("#connect-error").innerHTML = '<div class="err-box">Paste an API key first.</div>'; return; }
+  $("#connect-error").innerHTML = "";
+  tryConnect(key, $("#base-input").value.trim(), false);
+});
+$("#key-input").addEventListener("keydown", function (e) {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") $("#connect-btn").click();
+});
+$("#demo-btn").addEventListener("click", function () {
+  var base = $("#base-input").value.trim().replace(/\/$/, "");
+  $("#connect-error").innerHTML = "";
+  fetch(base + "/demo/session").then(function (r) { return r.json(); }).then(function (d) {
+    if (!d.ok || !d.key) throw new Error(d.error || "demo unavailable");
+    tryConnect(d.key, base, false);
+  }).catch(function (e) {
+    $("#connect-error").innerHTML = '<div class="err-box">' + esc(e.message) + "</div>";
+  });
+});
+$("#disconnect-btn").addEventListener("click", disconnect);
+
+/* ---------- tabs ---------- */
+var TAB_TITLES = { overview: "Overview", tables: "Tables", sql: "SQL Editor", auth: "Auth", storage: "Storage", hooks: "Webhooks & Jobs", logs: "Logs" };
+function showTab(tab) {
+  state.tab = tab;
+  $("#tab-title").textContent = TAB_TITLES[tab] || tab;
+  document.querySelectorAll(".nav-btn[data-tab]").forEach(function (b) {
+    b.classList.toggle("active", b.getAttribute("data-tab") === tab);
+  });
+  var c = $("#content");
+  c.innerHTML = loadingHtml();
+  var render = { overview: renderOverview, tables: renderTables, sql: renderSql, auth: renderAuth, storage: renderStorage, hooks: renderHooks, logs: renderLogs }[tab];
+  if (render) render(c);
+}
+document.querySelectorAll(".nav-btn[data-tab]").forEach(function (b) {
+  b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); });
+});
+document.addEventListener("click", function (e) {
+  var cell = e.target.closest ? e.target.closest("td .cell.json") : null;
+  if (cell) cell.classList.toggle("expanded");
+});
+
+/* ---------- overview ---------- */
+function statCard(label, value, sub) {
+  return '<div class="stat"><div class="k">' + esc(label) + '</div><div class="v">' + esc(value) + "</div>" +
+    (sub ? '<div class="muted small">' + esc(sub) + "</div>" : "") + "</div>";
+}
+function renderOverview(c) {
+  var healthP = api("/health").then(function (r) { return r.data; }, function (e) { return { _err: e }; });
+  var statsP = api("/admin/stats").then(function (r) { return r.data; }, function (e) { return { _err: e }; });
+  var vecP = api("/vectors/stats").then(function (r) { return r.data; }, function () { return null; });
+  Promise.all([healthP, statsP, vecP]).then(function (res) {
+    if (state.tab !== "overview") return;
+    var health = res[0] || {}, statsRaw = res[1] || {}, vec = res[2];
+    var stats = (statsRaw && typeof statsRaw === "object" && statsRaw.stats && typeof statsRaw.stats === "object") ? statsRaw.stats : statsRaw;
+    $("#status-dot").className = "dot " + (health.ok ? "ok" : "bad");
+    var h = "";
+    if (statsRaw._err && (statsRaw._err.status === 401 || statsRaw._err.status === 403)) h += needsServiceHtml("Stats");
+    var dbSize = pick(stats, ["db_size_bytes", "database_size_bytes", "db_bytes", "size_bytes"], null);
+    var dbSizeStr = pick(stats, ["db_size", "database_size", "size"], null);
+    var users = pick(stats, ["users", "users_count", "auth_users", "total_users"], null);
+    var storageB = pick(stats, ["storage_bytes", "storage_size_bytes"], null);
+    var storageStr = pick(stats, ["storage_size", "storage"], null);
+    var objects = pick(stats, ["storage_objects", "objects", "files"], null);
+    var jobsPending = pick(stats, ["jobs_pending", "pending_jobs", "jobs"], null);
+    if (jobsPending && typeof jobsPending === "object") jobsPending = pick(jobsPending, ["pending", "queued"], null);
+    var vecDocs = vec ? pick(vec, ["docs", "documents", "vectors", "count", "total"], null) : null;
+    if (vecDocs === null) vecDocs = pick(stats, ["vectors", "vector_docs", "embeddings"], null);
+    var tablesN = pick(stats, ["tables", "tables_count"], null);
+    h += '<div class="grid">' +
+      statCard("Database size", dbSize !== null ? fmtBytes(dbSize) : (dbSizeStr !== null && typeof dbSizeStr !== "object" ? dbSizeStr : "—")) +
+      statCard("Users", users !== null && typeof users !== "object" ? fmtNum(users) : "—") +
+      statCard("Storage", storageB !== null ? fmtBytes(storageB) : (storageStr !== null && typeof storageStr !== "object" ? storageStr : "—"),
+        objects !== null && typeof objects !== "object" ? fmtNum(objects) + " objects" : "") +
+      statCard("Jobs pending", jobsPending !== null && typeof jobsPending !== "object" ? fmtNum(jobsPending) : "—") +
+      statCard("Vectors", vecDocs !== null && typeof vecDocs !== "object" ? fmtNum(vecDocs) : "—") +
+      statCard("Tables", tablesN !== null && typeof tablesN !== "object" ? fmtNum(tablesN) : "—") +
+      "</div>";
+    h += '<div class="card"><h3>Health</h3>';
+    if (health._err) h += errorHtml(health._err, "Health");
+    else {
+      h += '<p style="margin:0 0 10px"><span class="badge ' + (health.ok ? "up" : "down") + '">' + (health.ok ? "ok" : "not ok") + "</span> " +
+        esc(pick(health, ["service"], "francobase-core")) + ' <span class="muted">v' + esc(pick(health, ["version"], "?")) + "</span>" +
+        (health.time ? ' <span class="muted small">· ' + esc(fmtDate(health.time)) + "</span>" : "") + "</p>";
+      var mods = asArray(health, ["modules"]);
+      if (mods.length) {
+        h += '<div class="table-wrap"><table><thead><tr><th>Module</th><th>Enabled</th><th>Status</th></tr></thead><tbody>' +
+          mods.map(function (m) {
+            return "<tr><td>" + esc(pick(m, ["name"], "?")) + "</td><td>" + (m.enabled === false ? "no" : "yes") +
+              '</td><td><span class="badge ' + (m.up ? "up" : "down") + '">' + (m.up ? "up" : "down") + "</span></td></tr>";
+          }).join("") + "</tbody></table></div>";
+      } else h += emptyHtml("No modules reported.");
+    }
+    h += '</div><div class="toolbar"><button id="ov-refresh">Refresh</button></div>';
+    c.innerHTML = h;
+    $("#ov-refresh").addEventListener("click", function () { showTab("overview"); });
+  });
+}
+
+/* ---------- tables ---------- */
+function normalizeTable(t) {
+  if (typeof t === "string") return { name: t, schema: "public", columns: [], pk: null, rows: null, rls: null };
+  var cols = asArray(t, ["columns", "cols"]).map(function (col) {
+    if (typeof col === "string") return { name: col, type: "" };
+    return {
+      name: pick(col, ["name", "column_name"], "?"),
+      type: pick(col, ["type", "data_type", "udt_name", "format"], ""),
+      nullable: pick(col, ["nullable", "is_nullable"], null),
+      pk: !!(col.pk || col.primary_key || col.is_pk)
+    };
+  });
+  var pk = pick(t, ["primary_key", "pk", "primaryKey"], null);
+  if (Array.isArray(pk)) pk = pk[0] || null;
+  if (!pk) { var pkc = cols.filter(function (x) { return x.pk; })[0]; if (pkc) pk = pkc.name; }
+  return {
+    name: pick(t, ["name", "table_name", "table"], "?"),
+    schema: pick(t, ["schema", "schema_name"], "public"),
+    columns: cols, pk: pk,
+    rows: pick(t, ["row_count", "rows", "count", "n_live_tup", "estimate"], null),
+    rls: pick(t, ["rls_enabled", "rls", "rowsecurity"], null),
+    policies: pick(t, ["policies", "policy_count"], null)
+  };
+}
+function renderTables(c) {
+  api("/admin/tables").then(function (r) {
+    state.tables = asArray(r.data, ["tables", "data"]).map(normalizeTable);
+    drawTables(c, false);
+  }).catch(function (err) {
+    if (err.status === 401 || err.status === 403 || err.status === 404) {
+      /* anon fallback: discover tables from the PostgREST OpenAPI doc */
+      api("/rest/v1/").then(function (r) {
+        var spec = r.data || {};
+        var names = [];
+        if (spec.definitions) names = Object.keys(spec.definitions);
+        if (!names.length && spec.paths) {
+          names = Object.keys(spec.paths).filter(function (p) { return p !== "/" && p.indexOf("/rpc/") !== 0; })
+            .map(function (p) { return p.replace(/^\//, ""); });
+        }
+        state.tables = names.sort().map(function (n) {
+          var def = (spec.definitions || {})[n] || {};
+          var props = def.properties || {};
+          return normalizeTable({
+            name: n,
+            columns: Object.keys(props).map(function (k) {
+              return { name: k, type: pick(props[k], ["format", "type"], ""), pk: /primary key/i.test(props[k].description || "") };
+            })
+          });
+        });
+        drawTables(c, true);
+      }).catch(function (e2) { if (state.tab === "tables") c.innerHTML = errorHtml(e2, "Tables"); });
+    } else if (state.tab === "tables") c.innerHTML = errorHtml(err, "Tables");
+  });
+}
+function drawTables(c, anonMode) {
+  if (state.tab !== "tables") return;
+  if (!state.currentTable && state.tables.length) state.currentTable = state.tables[0].name;
+  var h = "";
+  if (anonMode) h += '<div class="warn-box">Read-only table list from the REST OpenAPI doc. Row counts and RLS info need the service_role key.</div>';
+  h += '<div class="split"><div><div class="toolbar"><button id="tbl-refresh" class="small">Refresh</button>' +
+    '<span class="muted small">' + state.tables.length + ' tables</span></div><div id="tbl-list">';
+  if (!state.tables.length) h += emptyHtml("No tables found.");
+  state.tables.forEach(function (t) {
+    h += '<div class="list-item' + (t.name === state.currentTable ? " active" : "") + '" data-table="' + esc(t.name) + '">' +
+      "<b>" + esc(t.name) + '</b> <span class="muted small">' + esc(t.schema) + "</span>" +
+      '<div class="muted small">' +
+      (t.rows !== null ? fmtNum(t.rows) + " rows · " : "") +
+      t.columns.length + " cols" +
+      (t.rls !== null ? " · RLS " + (t.rls ? "on" : "off") : "") +
+      (t.pk ? " · pk " + esc(t.pk) : "") + "</div></div>";
+  });
+  h += '</div></div><div id="tbl-rows">' + loadingHtml("Loading rows…") + "</div></div>";
+  c.innerHTML = h;
+  $("#tbl-refresh").addEventListener("click", function () { showTab("tables"); });
+  c.querySelectorAll("[data-table]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      state.currentTable = el.getAttribute("data-table");
+      state.tablePage = 0;
+      drawTables(c, anonMode);
+    });
+  });
+  if (state.currentTable) loadRows();
+  else $("#tbl-rows").innerHTML = emptyHtml("Pick a table.");
+}
+function loadRows() {
+  var box = $("#tbl-rows");
+  if (!box) return;
+  var t = state.tables.filter(function (x) { return x.name === state.currentTable; })[0] || { name: state.currentTable, columns: [] };
+  box.innerHTML = loadingHtml("Loading " + t.name + "…");
+  var offset = state.tablePage * state.pageSize;
+  var path = "/rest/v1/" + encodeURIComponent(t.name) + "?select=*&limit=" + state.pageSize + "&offset=" + offset;
+  if (t.pk) path += "&order=" + encodeURIComponent(t.pk) + ".asc";
+  api(path, { headers: { "Prefer": "count=exact" } }).then(function (r) {
+    if (state.tab !== "tables" || !$("#tbl-rows")) return;
+    var rows = Array.isArray(r.data) ? r.data : asArray(r.data, ["rows", "data"]);
+    var range = r.headers.get("content-range") || "";
+    var total = null;
+    var m = range.match(/\/(\d+|\*)$/);
+    if (m && m[1] !== "*") total = Number(m[1]);
+    state.tableTotal = total;
+    var cols = t.columns.length ? t.columns.map(function (x) { return x.name; }) : null;
+    var from = rows.length ? offset + 1 : 0;
+    var to = offset + rows.length;
+    var h = '<div class="card" style="margin:0"><div class="toolbar"><b>' + esc(t.schema) + "." + esc(t.name) + "</b>" +
+      '<span class="muted small">' + (total !== null ? "rows " + from + "–" + to + " of " + fmtNum(total) : rows.length + " rows on this page") + "</span>" +
+      '<span class="grow"></span>' +
+      '<label class="small" style="margin:0">Per page</label><select id="page-size">' +
+      [25, 50, 100, 250].map(function (n) { return '<option value="' + n + '"' + (n === state.pageSize ? " selected" : "") + ">" + n + "</option>"; }).join("") +
+      '</select><button class="small" id="rows-refresh">Refresh</button></div>';
+    if (t.columns.length) {
+      h += '<div class="muted small" style="margin-bottom:10px">' + t.columns.map(function (col) {
+        return esc(col.name) + (col.type ? ' <span class="mono">(' + esc(col.type) + ")</span>" : "") + (col.pk || col.name === t.pk ? " 🔑" : "");
+      }).join(" · ") + "</div>";
+    }
+    h += rows.length ? genericTable(rows, cols) : emptyHtml("This table is empty (or RLS hides its rows from this key).");
+    var hasNext = total !== null ? to < total : rows.length === state.pageSize;
+    h += '<div class="toolbar" style="margin:14px 0 0"><button class="small" id="page-prev"' + (state.tablePage === 0 ? " disabled" : "") + ">← Prev</button>" +
+      '<span class="muted small">Page ' + (state.tablePage + 1) + '</span>' +
+      '<button class="small" id="page-next"' + (hasNext ? "" : " disabled") + ">Next →</button></div></div>";
+    box.innerHTML = h;
+    $("#page-size").addEventListener("change", function (e) { state.pageSize = Number(e.target.value); state.tablePage = 0; loadRows(); });
+    $("#rows-refresh").addEventListener("click", loadRows);
+    $("#page-prev").addEventListener("click", function () { if (state.tablePage > 0) { state.tablePage--; loadRows(); } });
+    $("#page-next").addEventListener("click", function () { state.tablePage++; loadRows(); });
+  }).catch(function (err) {
+    if (state.tab === "tables" && $("#tbl-rows")) $("#tbl-rows").innerHTML = '<div class="card" style="margin:0">' + errorHtml(err, "Reading " + t.name) + "</div>";
+  });
+}
+
+/* ---------- SQL editor ---------- */
+function renderSql(c) {
+  var h = '<div class="split"><div><div class="card" style="margin:0"><h3>History</h3><div id="sql-history">';
+  h += state.sqlHistory.length
+    ? state.sqlHistory.map(function (q, i) { return '<div class="history-item mono" data-hist="' + i + '" title="' + esc(q) + '">' + esc(q) + "</div>"; }).join("")
+    : '<p class="muted small" style="margin:0">Queries you run this session appear here.</p>';
+  h += '</div>' + (state.sqlHistory.length ? '<button class="small" id="hist-clear" style="margin-top:8px">Clear history</button>' : "") + "</div></div>" +
+    '<div><div class="card" style="margin:0"><h3>SQL Editor</h3>' +
+    '<textarea id="sql-input" spellcheck="false" placeholder="select * from public.ram limit 20;"></textarea>' +
+    '<div class="toolbar" style="margin:12px 0 0"><button class="primary" id="sql-run">Run</button>' +
+    '<button id="sql-run-ro">Run read-only</button>' +
+    '<span class="muted small">Ctrl/⌘ + Enter runs read-only. Write queries ask first.</span></div>' +
+    '<div id="sql-out" style="margin-top:14px"></div></div></div></div>';
+  c.innerHTML = h;
+  var input = $("#sql-input");
+  input.focus();
+  function saveHistory(q) {
+    state.sqlHistory = [q].concat(state.sqlHistory.filter(function (x) { return x !== q; })).slice(0, 30);
+    try { sessionStorage.setItem("fb_sql_history", JSON.stringify(state.sqlHistory)); } catch (e) {}
+  }
+  function run(readOnly) {
+    var q = input.value.trim();
+    if (!q) { toast("Write a query first", true); return; }
+    var isRead = /^(select|with|explain|show|table|values)\b/i.test(q);
+    var go = function () {
+      var out = $("#sql-out");
+      out.innerHTML = loadingHtml("Running…");
+      api("/admin/sql", { method: "POST", body: { query: q, read_only: !!readOnly } }).then(function (r) {
+        saveHistory(q);
+        var d = r.data || {};
+        var rows = asArray(d, ["rows", "data", "result"]);
+        var count = pick(d, ["row_count", "count"], rows.length);
+        var ms = pick(d, ["ms", "duration_ms", "elapsed_ms"], null);
+        var h2 = '<p class="muted small" style="margin:0 0 10px">' + fmtNum(count) + " row" + (Number(count) === 1 ? "" : "s") +
+          (ms !== null ? " · " + esc(ms) + " ms" : "") +
+          (d.truncated ? ' · <span style="color:var(--warn)">truncated</span>' : "") +
+          (readOnly ? " · read-only" : "") + "</p>";
+        h2 += rows.length ? genericTable(rows) : emptyHtml("Query ran. No rows returned.");
+        out.innerHTML = h2;
+        renderSqlHistoryOnly();
+      }).catch(function (err) {
+        saveHistory(q);
+        $("#sql-out").innerHTML = errorHtml(err, "The SQL editor");
+        renderSqlHistoryOnly();
+      });
+    };
+    if (!readOnly && !isRead) {
+      confirmDialog("Run write query?", "This does not look like a read-only query and will run against the live database:\n\n" + q.slice(0, 400), "Run it")
+        .then(function (ok) { if (ok) go(); });
+    } else go();
+  }
+  function renderSqlHistoryOnly() {
+    var box = $("#sql-history");
+    if (!box) return;
+    box.innerHTML = state.sqlHistory.map(function (q, i) {
+      return '<div class="history-item mono" data-hist="' + i + '" title="' + esc(q) + '">' + esc(q) + "</div>";
+    }).join("");
+    bindHistory();
+  }
+  function bindHistory() {
+    c.querySelectorAll("[data-hist]").forEach(function (el) {
+      el.addEventListener("click", function () { input.value = state.sqlHistory[Number(el.getAttribute("data-hist"))] || ""; input.focus(); });
+    });
+  }
+  bindHistory();
+  var clearBtn = $("#hist-clear");
+  if (clearBtn) clearBtn.addEventListener("click", function () {
+    state.sqlHistory = [];
+    try { sessionStorage.removeItem("fb_sql_history"); } catch (e) {}
+    showTab("sql");
+  });
+  $("#sql-run").addEventListener("click", function () { run(false); });
+  $("#sql-run-ro").addEventListener("click", function () { run(true); });
+  input.addEventListener("keydown", function (e) {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); run(true); }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      var s = input.selectionStart;
+      input.value = input.value.slice(0, s) + "  " + input.value.slice(input.selectionEnd);
+      input.selectionStart = input.selectionEnd = s + 2;
+    }
+  });
+}
+
+/* ---------- auth ---------- */
+function renderAuth(c) {
+  c.innerHTML = '<div class="card"><h3>Create user</h3><div class="form-grid">' +
+    '<div><label>Email</label><input id="new-email" type="email" autocomplete="off" placeholder="user@example.com"></div>' +
+    '<div><label>Password</label><input id="new-pass" type="password" autocomplete="new-password" placeholder="min 6 chars"></div>' +
+    '<label class="check"><input type="checkbox" id="new-confirm" checked> Email confirmed</label>' +
+    '<div><button class="primary" id="create-user" style="width:100%">Create user</button></div></div></div>' +
+    '<div class="card"><div class="toolbar"><h3 style="margin:0" class="grow">Users</h3><button class="small" id="auth-refresh">Refresh</button></div>' +
+    '<div id="users-box">' + loadingHtml("Loading users…") + "</div></div>";
+  $("#auth-refresh").addEventListener("click", function () { showTab("auth"); });
+  $("#create-user").addEventListener("click", function () {
+    var email = $("#new-email").value.trim(), pass = $("#new-pass").value;
+    if (!email || !pass) { toast("Email and password are required", true); return; }
+    var btn = $("#create-user"); btn.disabled = true;
+    api("/auth/v1/admin/users", { method: "POST", body: { email: email, password: pass, email_confirm: $("#new-confirm").checked } })
+      .then(function () { toast("User created: " + email); showTab("auth"); })
+      .catch(function (err) { toast(err.message, true); btn.disabled = false; });
+  });
+  api("/auth/v1/admin/users").then(function (r) {
+    if (state.tab !== "auth") return;
+    var users = asArray(r.data, ["users", "data"]);
+    var box = $("#users-box");
+    if (!users.length) { box.innerHTML = emptyHtml("No users yet."); return; }
+    var h = '<div class="table-wrap"><table><thead><tr><th>Email</th><th>Confirmed</th><th>Last sign-in</th><th>Anonymous</th><th>Banned</th><th>Created</th><th></th></tr></thead><tbody>';
+    users.forEach(function (u) {
+      var confirmed = pick(u, ["email_confirmed_at", "confirmed_at"], null);
+      var bannedUntil = pick(u, ["banned_until"], null);
+      var banned = !!(u.banned || (bannedUntil && new Date(bannedUntil).getTime() > Date.now()));
+      h += "<tr><td><b>" + esc(pick(u, ["email"], "—")) + '</b><div class="muted small mono">' + esc(pick(u, ["id"], "")) + "</div></td>" +
+        "<td>" + (confirmed ? '<span class="badge up">yes</span><div class="muted small">' + esc(fmtDate(confirmed)) + "</div>" : '<span class="badge down">no</span>') + "</td>" +
+        "<td>" + esc(fmtDate(pick(u, ["last_sign_in_at", "last_login_at"], null))) + "</td>" +
+        "<td>" + (u.is_anonymous || u.anonymous ? "yes" : "no") + "</td>" +
+        "<td>" + (banned ? '<span class="badge down">banned</span>' + (bannedUntil ? '<div class="muted small">until ' + esc(fmtDate(bannedUntil)) + "</div>" : "") : "no") + "</td>" +
+        "<td>" + esc(fmtDate(pick(u, ["created_at"], null))) + "</td>" +
+        '<td style="white-space:nowrap"><button class="small" data-ban="' + esc(u.id) + '" data-banned="' + (banned ? "1" : "") + '">' + (banned ? "Unban" : "Ban") + "</button> " +
+        '<button class="small danger" data-del-user="' + esc(u.id) + '" data-email="' + esc(pick(u, ["email"], "")) + '">Delete</button></td></tr>';
+    });
+    box.innerHTML = h + "</tbody></table></div>";
+    box.querySelectorAll("[data-ban]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-ban"), isBanned = !!b.getAttribute("data-banned");
+        b.disabled = true;
+        api("/auth/v1/admin/users/" + encodeURIComponent(id), {
+          method: "PUT", body: { ban_duration: isBanned ? "none" : "876000h" }
+        }).then(function () { toast(isBanned ? "User unbanned" : "User banned"); showTab("auth"); })
+          .catch(function (err) { toast(err.message, true); b.disabled = false; });
+      });
+    });
+    box.querySelectorAll("[data-del-user]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = b.getAttribute("data-del-user"), email = b.getAttribute("data-email");
+        confirmDialog("Delete user?", "Permanently delete " + (email || id) + "? This cannot be undone.", "Delete user")
+          .then(function (ok) {
+            if (!ok) return;
+            api("/auth/v1/admin/users/" + encodeURIComponent(id), { method: "DELETE" })
+              .then(function () { toast("User deleted"); showTab("auth"); })
+              .catch(function (err) { toast(err.message, true); });
+          });
+      });
+    });
+  }).catch(function (err) {
+    if (state.tab === "auth") $("#users-box").innerHTML = errorHtml(err, "User management");
+  });
+}
+
+/* ---------- storage ---------- */
+function renderStorage(c) {
+  api("/storage/v1/bucket").then(function (r) {
+    state.buckets = asArray(r.data, ["buckets", "data"]);
+    if (!state.currentBucket && state.buckets.length) {
+      state.currentBucket = pick(state.buckets[0], ["id", "name"], null);
+    }
+    drawStorage(c);
+  }).catch(function (err) {
+    if (state.tab === "storage") c.innerHTML = '<div class="card">' + errorHtml(err, "Storage") + "</div>";
+  });
+}
+function drawStorage(c) {
+  if (state.tab !== "storage") return;
+  var h = '<div class="split"><div><div class="card" style="margin-bottom:14px"><h3>New bucket</h3>' +
+    '<label>Bucket id / name</label><input id="bucket-name" class="mono" placeholder="my-bucket" autocomplete="off">' +
+    '<label class="check" style="margin:12px 0"><input type="checkbox" id="bucket-public"> Public bucket</label>' +
+    '<button class="primary" id="create-bucket" style="width:100%">Create bucket</button></div>' +
+    '<div class="toolbar"><b class="grow">Buckets</b><button class="small" id="storage-refresh">Refresh</button></div><div id="bucket-list">';
+  if (!state.buckets.length) h += emptyHtml("No buckets yet.");
+  state.buckets.forEach(function (b) {
+    var id = pick(b, ["id", "name"], "?");
+    h += '<div class="list-item' + (id === state.currentBucket ? " active" : "") + '" data-bucket="' + esc(id) + '"><b>' + esc(pick(b, ["name"], id)) + "</b> " +
+      '<span class="badge ' + (b.public ? "up" : "") + '">' + (b.public ? "public" : "private") + "</span>" +
+      '<div class="muted small mono">' + esc(id) + (b.created_at ? " · " + esc(fmtDate(b.created_at)) : "") + "</div></div>";
+  });
+  h += '</div></div><div id="objects-box">' + loadingHtml("Loading objects…") + "</div></div>";
+  c.innerHTML = h;
+  $("#storage-refresh").addEventListener("click", function () { showTab("storage"); });
+  $("#create-bucket").addEventListener("click", function () {
+    var name = $("#bucket-name").value.trim();
+    if (!name) { toast("Bucket name is required", true); return; }
+    var btn = $("#create-bucket"); btn.disabled = true;
+    api("/storage/v1/bucket", { method: "POST", body: { id: name, name: name, public: $("#bucket-public").checked } })
+      .then(function () { toast("Bucket created: " + name); state.currentBucket = name; state.prefix = ""; showTab("storage"); })
+      .catch(function (err) { toast(err.message, true); btn.disabled = false; });
+  });
+  c.querySelectorAll("[data-bucket]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      state.currentBucket = el.getAttribute("data-bucket");
+      state.prefix = "";
+      drawStorage(c);
+    });
+  });
+  if (state.currentBucket) loadObjects();
+  else $("#objects-box").innerHTML = emptyHtml("Create or pick a bucket.");
+}
+function loadObjects() {
+  var box = $("#objects-box");
+  if (!box || !state.currentBucket) return;
+  box.innerHTML = loadingHtml("Loading objects…");
+  api("/storage/v1/object/list/" + encodeURIComponent(state.currentBucket), {
+    method: "POST", body: { prefix: state.prefix || "", limit: 200, offset: 0, search: "" }
+  }).then(function (r) {
+    if (state.tab !== "storage" || !$("#objects-box")) return;
+    var objs = asArray(r.data, ["objects", "data"]);
+    var h = '<div class="card" style="margin:0"><div class="toolbar"><b>' + esc(state.currentBucket) + "</b>" +
+      (state.prefix ? '<span class="muted mono small">/' + esc(state.prefix) + "</span>" : "") +
+      '<span class="grow"></span>' +
+      (state.prefix ? '<button class="small" id="obj-up">↑ Up</button>' : "") +
+      '<button class="small" id="obj-refresh">Refresh</button></div>';
+    if (!objs.length) h += emptyHtml("No objects here.");
+    else {
+      h += '<div class="table-wrap"><table><thead><tr><th>Name</th><th>Size</th><th>Type</th><th>Updated</th><th></th></tr></thead><tbody>';
+      objs.forEach(function (o) {
+        var name = pick(o, ["name", "path"], "?");
+        var meta = (o && o.metadata && typeof o.metadata === "object") ? o.metadata : {};
+        var size = pick(o, ["size"], pick(meta, ["size", "contentLength"], null));
+        var mime = pick(o, ["mime", "mimetype", "content_type"], pick(meta, ["mimetype", "mime", "contentType"], null));
+        var isFolder = !o.id && size === null;
+        var fullPath = (state.prefix || "") + name;
+        h += "<tr><td>" + (isFolder
+          ? '<a href="#" data-folder="' + esc(fullPath) + '">📁 ' + esc(name) + "</a>"
+          : "<b>" + esc(name) + "</b>") + "</td>" +
+          "<td>" + (size !== null ? esc(fmtBytes(size)) : "—") + "</td>" +
+          '<td class="mono small">' + esc(mime || "—") + "</td>" +
+          "<td>" + esc(fmtDate(pick(o, ["updated_at", "created_at", "last_accessed_at"], null))) + "</td>" +
+          '<td style="white-space:nowrap">' + (isFolder ? "" :
+            '<button class="small" data-download="' + esc(fullPath) + '">Download</button> ' +
+            '<button class="small danger" data-del-obj="' + esc(fullPath) + '">Delete</button>') + "</td></tr>";
+      });
+      h += "</tbody></table></div>";
+    }
+    box.innerHTML = h + "</div>";
+    var up = $("#obj-up");
+    if (up) up.addEventListener("click", function () {
+      state.prefix = state.prefix.replace(/[^/]+\/?$/, "");
+      loadObjects();
+    });
+    $("#obj-refresh").addEventListener("click", loadObjects);
+    box.querySelectorAll("[data-folder]").forEach(function (a) {
+      a.addEventListener("click", function (e) {
+        e.preventDefault();
+        var p = a.getAttribute("data-folder");
+        state.prefix = p.endsWith("/") ? p : p + "/";
+        loadObjects();
+      });
+    });
+    box.querySelectorAll("[data-download]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var path = b.getAttribute("data-download");
+        b.disabled = true; b.textContent = "…";
+        var urlPath = "/storage/v1/object/" + encodeURIComponent(state.currentBucket) + "/" +
+          path.split("/").map(encodeURIComponent).join("/");
+        api(urlPath, { blob: true }).then(function (r) { return r.blob; }).then(function (blob) {
+          var a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = path.split("/").pop() || "download";
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+          b.disabled = false; b.textContent = "Download";
+        }).catch(function (err) { toast(err.message, true); b.disabled = false; b.textContent = "Download"; });
+      });
+    });
+    box.querySelectorAll("[data-del-obj]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var path = b.getAttribute("data-del-obj");
+        confirmDialog("Delete object?", "Permanently delete " + state.currentBucket + "/" + path + "?", "Delete object")
+          .then(function (ok) {
+            if (!ok) return;
+            api("/storage/v1/object/" + encodeURIComponent(state.currentBucket), {
+              method: "DELETE", body: { prefixes: [path] }
+            }).then(function () { toast("Object deleted"); loadObjects(); })
+              .catch(function (err) { toast(err.message, true); });
+          });
+      });
+    });
+  }).catch(function (err) {
+    if (state.tab === "storage" && $("#objects-box")) {
+      $("#objects-box").innerHTML = '<div class="card" style="margin:0">' + errorHtml(err, "Listing objects") + "</div>";
+    }
+  });
+}
+
+/* ---------- webhooks & jobs ---------- */
+function renderHooks(c) {
+  c.innerHTML =
+    '<div class="card"><h3>Create webhook</h3><div class="form-grid">' +
+    '<div><label>URL</label><input id="wh-url" class="mono" placeholder="example.com/hook" autocomplete="off"></div>' +
+    '<div><label>Events (comma separated, blank = all)</label><input id="wh-events" class="mono" placeholder="bounty.insert, drops.delete" autocomplete="off"></div>' +
+    '<div><label>Secret (optional, HMAC)</label><input id="wh-secret" class="mono" autocomplete="off"></div>' +
+    '<div><button class="primary" id="wh-create" style="width:100%">Create webhook</button></div></div></div>' +
+    '<div class="card"><div class="toolbar"><h3 style="margin:0" class="grow">Webhooks</h3><button class="small" id="wh-refresh">Refresh</button></div>' +
+    '<div id="wh-box">' + loadingHtml("Loading webhooks…") + "</div></div>" +
+    '<div class="card"><h3>Enqueue HTTP job</h3><div class="form-grid">' +
+    '<div><label>URL</label><input id="job-url" class="mono" placeholder="example.com/task" autocomplete="off"></div>' +
+    '<div><label>Method</label><select id="job-method"><option>POST</option><option>GET</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select></div>' +
+    '<div><label>Queue</label><input id="job-queue" class="mono" value="default" autocomplete="off"></div>' +
+    '<div><label>Body (JSON, optional)</label><input id="job-body" class="mono" placeholder="{&quot;hello&quot;:&quot;world&quot;}" autocomplete="off"></div>' +
+    '<div><button class="primary" id="job-create" style="width:100%">Enqueue job</button></div></div></div>' +
+    '<div class="card"><div class="toolbar"><h3 style="margin:0" class="grow">Jobs</h3><button class="small" id="jobs-refresh">Refresh</button></div>' +
+    '<div id="jobs-box">' + loadingHtml("Loading jobs…") + "</div></div>";
+  $("#wh-refresh").addEventListener("click", function () { showTab("hooks"); });
+  $("#jobs-refresh").addEventListener("click", function () { showTab("hooks"); });
+  $("#wh-create").addEventListener("click", function () {
+    var url = $("#wh-url").value.trim();
+    if (!url) { toast("Webhook URL is required", true); return; }
+    var events = $("#wh-events").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    var btn = $("#wh-create"); btn.disabled = true;
+    api("/admin/webhooks", { method: "POST", body: { url: url, events: events, secret: $("#wh-secret").value, active: true } })
+      .then(function () { toast("Webhook created"); showTab("hooks"); })
+      .catch(function (err) { toast(err.message, true); btn.disabled = false; });
+  });
+  $("#job-create").addEventListener("click", function () {
+    var url = $("#job-url").value.trim();
+    if (!url) { toast("Job URL is required", true); return; }
+    var bodyText = $("#job-body").value.trim(), body = undefined;
+    if (bodyText) {
+      try { body = JSON.parse(bodyText); }
+      catch (e) { toast("Job body is not valid JSON", true); return; }
+    }
+    var payload = { url: url, method: $("#job-method").value };
+    if (body !== undefined) payload.body = body;
+    var btn = $("#job-create"); btn.disabled = true;
+    api("/admin/jobs", { method: "POST", body: { queue: $("#job-queue").value.trim() || "default", kind: "http", payload: payload } })
+      .then(function () { toast("Job enqueued"); showTab("hooks"); })
+      .catch(function (err) { toast(err.message, true); btn.disabled = false; });
+  });
+  api("/admin/webhooks").then(function (r) {
+    if (state.tab !== "hooks") return;
+    var hooks = asArray(r.data, ["webhooks", "subscriptions", "data"]);
+    var box = $("#wh-box");
+    if (!hooks.length) { box.innerHTML = emptyHtml("No webhooks yet."); return; }
+    var h = '<div class="table-wrap"><table><thead><tr><th>ID</th><th>URL</th><th>Events</th><th>Active</th><th>Created</th></tr></thead><tbody>';
+    hooks.forEach(function (w) {
+      var events = pick(w, ["events", "event"], []);
+      h += "<tr><td>" + esc(pick(w, ["id"], "—")) + '</td><td class="mono small"><div class="cell">' + esc(pick(w, ["url", "target_url"], "—")) + "</div></td>" +
+        "<td>" + esc(Array.isArray(events) ? (events.length ? events.join(", ") : "all") : events) + "</td>" +
+        "<td>" + ((w.active === false || w.enabled === false) ? '<span class="badge down">off</span>' : '<span class="badge up">on</span>') + "</td>" +
+        "<td>" + esc(fmtDate(pick(w, ["created_at"], null))) + "</td></tr>";
+    });
+    box.innerHTML = h + "</tbody></table></div>";
+  }).catch(function (err) {
+    if (state.tab === "hooks") $("#wh-box").innerHTML = errorHtml(err, "Webhooks");
+  });
+  api("/admin/jobs").then(function (r) {
+    if (state.tab !== "hooks") return;
+    var jobs = asArray(r.data, ["jobs", "queue", "data"]);
+    var box = $("#jobs-box");
+    if (!jobs.length) { box.innerHTML = emptyHtml("No jobs yet."); return; }
+    var h = '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Queue</th><th>Kind</th><th>Status</th><th>Attempts</th><th>Payload</th><th>Run at</th><th>Last error</th></tr></thead><tbody>';
+    jobs.forEach(function (j) {
+      var status = String(pick(j, ["status"], "?"));
+      var cls = status === "done" ? "up" : (status === "failed" || status === "dead" ? "down" : "");
+      h += "<tr><td>" + esc(pick(j, ["id"], "—")) + "</td><td>" + esc(pick(j, ["queue"], "default")) + "</td>" +
+        "<td>" + esc(pick(j, ["kind", "type"], "—")) + '</td><td><span class="badge ' + cls + '">' + esc(status) + "</span></td>" +
+        "<td>" + esc(pick(j, ["attempts"], 0)) + (j.max_attempts ? " / " + esc(j.max_attempts) : "") + "</td>" +
+        "<td>" + cellHtml(pick(j, ["payload"], null)) + "</td>" +
+        "<td>" + esc(fmtDate(pick(j, ["run_at", "created_at"], null))) + "</td>" +
+        "<td>" + cellHtml(pick(j, ["last_error", "error"], null)) + "</td></tr>";
+    });
+    box.innerHTML = h + "</tbody></table></div>";
+  }).catch(function (err) {
+    if (state.tab === "hooks") $("#jobs-box").innerHTML = errorHtml(err, "Jobs");
+  });
+}
+
+/* ---------- logs ---------- */
+function renderLogs(c) {
+  c.innerHTML = '<div class="card"><div class="toolbar"><h3 style="margin:0" class="grow">Audit logs</h3>' +
+    '<label class="small" style="margin:0">Limit</label><select id="logs-limit">' +
+    [50, 100, 250, 500].map(function (n) { return '<option value="' + n + '"' + (n === 100 ? " selected" : "") + ">" + n + "</option>"; }).join("") +
+    '</select><button class="small" id="logs-refresh">Refresh</button></div>' +
+    '<div id="logs-box">' + loadingHtml("Loading logs…") + "</div></div>";
+  function load() {
+    var limit = $("#logs-limit").value;
+    $("#logs-box").innerHTML = loadingHtml("Loading logs…");
+    api("/admin/logs?limit=" + encodeURIComponent(limit)).then(function (r) {
+      if (state.tab !== "logs") return;
+      var logs = asArray(r.data, ["logs", "data", "rows"]);
+      var box = $("#logs-box");
+      if (!logs.length) { box.innerHTML = emptyHtml("No audit log entries yet."); return; }
+      var h = '<div class="table-wrap"><table><thead><tr><th>ID</th><th>When</th><th>Table</th><th>Operation</th><th>Record</th><th>User</th><th>Diff / data</th></tr></thead><tbody>';
+      logs.forEach(function (l) {
+        var op = String(pick(l, ["operation", "op", "action", "event"], "?"));
+        var cls = op === "INSERT" ? "up" : (op === "DELETE" ? "down" : "");
+        var detail = pick(l, ["diff"], null);
+        if (detail === null || (typeof detail === "object" && !Object.keys(detail).length)) {
+          detail = pick(l, ["new_data", "data", "payload", "old_data"], null);
+        }
+        h += "<tr><td>" + esc(pick(l, ["id"], "—")) + "</td>" +
+          "<td>" + esc(fmtDate(pick(l, ["created_at", "time", "timestamp"], null))) + "</td>" +
+          "<td>" + esc(pick(l, ["table_name", "table"], "—")) + '</td>' +
+          '<td><span class="badge ' + cls + '">' + esc(op) + "</span></td>" +
+          '<td class="mono small">' + esc(pick(l, ["record_id"], "—")) + "</td>" +
+          '<td class="mono small">' + esc(pick(l, ["user_id", "user", "actor"], "—")) + "</td>" +
+          "<td>" + cellHtml(detail) + "</td></tr>";
+      });
+      box.innerHTML = h + "</tbody></table></div>";
+    }).catch(function (err) {
+      if (state.tab === "logs") $("#logs-box").innerHTML = errorHtml(err, "Audit logs");
+    });
+  }
+  $("#logs-refresh").addEventListener("click", load);
+  $("#logs-limit").addEventListener("change", load);
+  load();
+}
+
+/* ---------- init ---------- */
+(function init() {
+  var savedKey = null, savedBase = "";
+  try {
+    savedKey = sessionStorage.getItem("fb_key");
+    savedBase = sessionStorage.getItem("fb_base") || "";
+  } catch (e) {}
+  if (savedBase) $("#base-input").value = savedBase;
+  if (savedKey) tryConnect(savedKey, savedBase, true);
+})();
+</script>
+</body>
+</html>
