@@ -139,6 +139,9 @@ td .cell.json{cursor:pointer}
     <button class="nav-btn" data-tab="auth">Auth</button>
     <button class="nav-btn" data-tab="storage">Storage</button>
     <button class="nav-btn" data-tab="hooks">Webhooks &amp; Jobs</button>
+    <button class="nav-btn" data-tab="functions">Functions</button>
+    <button class="nav-btn" data-tab="graphql">GraphQL</button>
+    <button class="nav-btn" data-tab="ai">AI</button>
     <button class="nav-btn" data-tab="logs">Logs</button>
     <div class="spacer"></div>
     <button class="nav-btn" id="disconnect-btn">Disconnect</button>
@@ -423,7 +426,7 @@ $("#demo-btn").addEventListener("click", function () {
 $("#disconnect-btn").addEventListener("click", disconnect);
 
 /* ---------- tabs ---------- */
-var TAB_TITLES = { overview: "Overview", tables: "Tables", sql: "SQL Editor", auth: "Auth", storage: "Storage", hooks: "Webhooks & Jobs", logs: "Logs" };
+var TAB_TITLES = { overview: "Overview", tables: "Tables", sql: "SQL Editor", auth: "Auth", storage: "Storage", hooks: "Webhooks & Jobs", functions: "Edge Functions", graphql: "GraphQL", ai: "AI", logs: "Logs" };
 function showTab(tab) {
   state.tab = tab;
   $("#tab-title").textContent = TAB_TITLES[tab] || tab;
@@ -432,7 +435,7 @@ function showTab(tab) {
   });
   var c = $("#content");
   c.innerHTML = loadingHtml();
-  var render = { overview: renderOverview, tables: renderTables, sql: renderSql, auth: renderAuth, storage: renderStorage, hooks: renderHooks, logs: renderLogs }[tab];
+  var render = { overview: renderOverview, tables: renderTables, sql: renderSql, auth: renderAuth, storage: renderStorage, hooks: renderHooks, functions: renderFunctions, graphql: renderGraphql, ai: renderAi, logs: renderLogs }[tab];
   if (render) render(c);
 }
 document.querySelectorAll(".nav-btn[data-tab]").forEach(function (b) {
@@ -442,6 +445,60 @@ document.addEventListener("click", function (e) {
   var cell = e.target.closest ? e.target.closest("td .cell.json") : null;
   if (cell) cell.classList.toggle("expanded");
 });
+
+
+/* ---------- functions / graphql / ai (2026-12-15) ---------- */
+function renderFunctions(c) {
+  c.innerHTML = '<div class="card"><h3>Edge Functions</h3><div id="fn-list" class="muted">Loading…</div></div>' +
+    '<div class="card"><h3>Deploy</h3>' +
+    '<input id="fn-name" placeholder="function-name" style="width:240px"> ' +
+    '<label><input type="checkbox" id="fn-jwt" checked> verify JWT</label>' +
+    '<textarea id="fn-code" rows="8" style="width:100%;font-family:monospace">export default async (req) => Response.json({ hello: "world" });</textarea>' +
+    '<button id="fn-deploy" class="btn">Deploy</button> <span id="fn-msg" class="muted"></span></div>';
+  api("/admin/functions").then(function (r) {
+    var fns = (r.data && r.data.functions) || [];
+    $("#fn-list").innerHTML = fns.length ? fns.map(function (f) {
+      return '<div class="list-item"><b>' + esc(f.name) + '</b> v' + esc(f.version) +
+        ' · POST /functions/v1/' + esc(f.name) + (f.verify_jwt ? " · JWT" : " · public") + '</div>';
+    }).join("") : "No functions yet. Deploy one below.";
+  }, function (e) { $("#fn-list").textContent = "Needs service_role key (" + e.message + ")"; });
+  $("#fn-deploy").addEventListener("click", function () {
+    var name = $("#fn-name").value.trim();
+    api("/admin/functions/" + encodeURIComponent(name), { method: "PUT",
+      body: { code: $("#fn-code").value, verify_jwt: $("#fn-jwt").checked } })
+      .then(function () { $("#fn-msg").textContent = "Deployed ✓"; showTab("functions"); },
+        function (e) { $("#fn-msg").textContent = e.message; });
+  });
+}
+function renderGraphql(c) {
+  c.innerHTML = '<div class="card"><h3>GraphQL</h3>' +
+    '<textarea id="gql-q" rows="6" style="width:100%;font-family:monospace">{ notesCollection(first: 5) { edges { node { id } } } }</textarea>' +
+    '<button id="gql-run" class="btn">Run</button><pre id="gql-out" style="white-space:pre-wrap"></pre></div>';
+  $("#gql-run").addEventListener("click", function () {
+    api("/graphql/v1", { method: "POST", body: { query: $("#gql-q").value } })
+      .then(function (r) { $("#gql-out").textContent = JSON.stringify(r.data, null, 2); },
+        function (e) { $("#gql-out").textContent = e.message; });
+  });
+}
+function renderAi(c) {
+  c.innerHTML = '<div class="card"><h3>Chat with your data (RAG)</h3>' +
+    '<input id="ai-key" type="password" placeholder="Your AI API key (BYOK, not stored)" style="width:320px"> ' +
+    '<input id="ai-model" placeholder="model (optional)" style="width:160px">' +
+    '<textarea id="ai-msg" rows="3" style="width:100%" placeholder="Ask about your embedded documents…"></textarea>' +
+    '<button id="ai-send" class="btn">Ask</button><div id="ai-out" style="white-space:pre-wrap;margin-top:8px"></div></div>' +
+    '<div class="card"><h3>MCP server</h3><p class="muted">Point any MCP client at <code>POST /ai/mcp</code> with a service_role key or FB_MCP_TOKEN. Tools: health, vector_search, list_tables, table_rows.</p></div>';
+  $("#ai-send").addEventListener("click", function () {
+    $("#ai-out").textContent = "Thinking…";
+    api("/ai/chat", { method: "POST",
+      headers: { "x-ai-api-key": $("#ai-key").value },
+      body: { message: $("#ai-msg").value, model: $("#ai-model").value || undefined } })
+      .then(function (r) {
+        var d = r.data || {};
+        $("#ai-out").textContent = (d.answer || JSON.stringify(d)) +
+          ((d.sources && d.sources.length) ? "\n\nSources: " + d.sources.map(function (s) { return s.source_table + "/" + s.record_id; }).join(", ") : "");
+      }, function (e) { $("#ai-out").textContent = e.message; });
+  });
+}
 
 /* ---------- overview ---------- */
 function statCard(label, value, sub) {
