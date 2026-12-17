@@ -525,7 +525,7 @@ const server = http.createServer(async (req, res) => {
       // 200 so a dead optional module cannot restart-loop the container on
       // Render; monitors must alert on ok:false / degraded:true.
       const allUp = mods.every((m) => m.up);
-      return send(res, 200, { ok: allUp, degraded: !allUp, service: "francobase-core", version: CONFIG.version || "1.0.0", modules: mods, time: new Date().toISOString() });
+      return send(res, 200, { ok: allUp, degraded: !allUp, service: "francobase-core", version: CONFIG.version || "1.6.0", modules: mods, time: new Date().toISOString() });
     }
     // Public anon key (2026-12-08): the anon key is publishable by design
     // (RLS-gated, safe to bake into client HTML — Supabase ships it the
@@ -602,13 +602,13 @@ const server = http.createServer(async (req, res) => {
       if (await adminLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "not found" });
     }
-    if (parts[0] === "admin" && (parts[1] === "templates" || parts[1] === "cost")) {
-      if (await templatesLib.handle(req, res, parts, url, HELPERS)) return;
-      return send(res, 404, { ok: false, error: "not found" });
-    }
     if ((parts[0] === "functions" && parts[1] === "v1") ||
         (parts[0] === "admin" && parts[1] === "functions")) {
       if (await functionsLib.handle(req, res, parts, url, HELPERS)) return;
+      return send(res, 404, { ok: false, error: "not found" });
+    }
+    if (parts[0] === "admin" && (parts[1] === "templates" || parts[1] === "cost")) {
+      if (await templatesLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "not found" });
     }
     if (parts[0] === "storage" && parts[1] === "v1" &&
@@ -622,10 +622,10 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { ok: false, error: "not found" });
     }
     if (parts[0] === "ai") {
-  if (await aiLib.handle(req, res, parts, url, HELPERS)) return;
-  return send(res, 404, { ok: false, error: "not found" });
-}
-if (url.pathname === "/dashboard" && req.method === "GET") {
+      if (await aiLib.handle(req, res, parts, url, HELPERS)) return;
+      return send(res, 404, { ok: false, error: "not found" });
+    }
+    if (url.pathname === "/dashboard" && req.method === "GET") {
       try {
         const html = fs.readFileSync(path.join(__dirname, "dashboard.html"), "utf8");
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "access-control-allow-origin": "*" });
