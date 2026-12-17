@@ -5,8 +5,9 @@
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy)
 
 - **Live demo (read-only, no key):** https://francobase-render.onrender.com/dashboard → "Try Demo"
-- **Demo tools:** https://wantprompt.com/tools.html (semantic notes, live poll, file drop, guestbook, JSON bin — all running on FrancoBase)
+- **Demo tools:** https://wantprompt.com/francobase-tools.html (semantic notes, live poll, file drop, guestbook, JSON bin — all running on FrancoBase)
 - **Landing page:** https://wantprompt.com/francobase.html
+- **Independent audit:** [FrancoBase: an honest 4 out of 10](VERDICT.md) — Perplexity Computer tested the live instance, repo, npm package, and docs on Dec 16, 2026; corrections and remaining gaps included.
 
 ## Why
 
@@ -55,7 +56,7 @@ const { data } = await supabase.from("todos").select("*");
 
 ## Honest gaps vs Supabase
 
-Discord OAuth code-ready but not live on the hosted demo yet, no phone OTP, realtime is not Phoenix-protocol compatible, no branching/PITR/read replicas UI yet. You operate it — no support desk, no SLA. Free-tier hosting cold-starts after idle.
+Discord OAuth is code-ready but not live on the hosted demo yet. Phone OTP and Neon branching code shipped in v1.6.0, but hosted SMS sending and Neon branch activation still need provider credentials. Realtime is not Phoenix-protocol compatible. There is no managed PITR/read-replica/branching UI, compliance certification, support desk, or SLA yet, and CORS is permissive by default. You operate it; free-tier hosting cold-starts after idle.
 
 ## Hosted Pro
 
