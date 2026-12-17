@@ -1,0 +1,38 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests
+        run: node --test gateway/lib/jwt.test.js
+      - name: Syntax-check every JS/MJS file
+        run: |
+          fail=0
+          for f in $(find gateway bin -name '*.js' -o -name '*.mjs'); do
+            node --check "$f" || fail=1
+          done
+          exit $fail
+      - name: Version consistency (package = config = installer pin)
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+            const cfg = JSON.parse(fs.readFileSync("config.json", "utf8")).version;
+            const inst = fs.readFileSync("bin/francobase.mjs", "utf8");
+            const pin = (inst.match(/--branch v([0-9]+\.[0-9]+\.[0-9]+)/) || [])[1];
+            console.log({ package: pkg, config: cfg, installerPin: pin });
+            if (!pkg || pkg !== cfg || pkg !== pin) {
+              console.error("VERSION DRIFT: package, config.json and installer pin must match");
+              process.exit(1);
+            }
+          '
