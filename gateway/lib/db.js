@@ -76,6 +76,11 @@ function lit(v) {
   return "'" + String(v).replace(/'/g, "''") + "'";
 }
 function num(v) {
+  // Reject silent coercions: num("")/num(null) used to become 0 and
+  // num("0x10") became 16, turning missing input into a real query value.
+  if (typeof v === "boolean" || v === null || v === undefined ||
+      (typeof v === "string" && !/^-?\d+(\.\d+)?$/.test(v.trim())))
+    throw new Error("not a number");
   const n = Number(v);
   if (!Number.isFinite(n)) throw new Error("not a number");
   return String(n);

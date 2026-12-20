@@ -29,6 +29,7 @@ function tokenize(src) {
     if (c === '"') {
       if (src.startsWith('"""', i)) {
         const end = src.indexOf('"""', i + 3);
+        if (end === -1) throw new Error("unterminated block string");
         toks.push({ str: src.slice(i + 3, end) }); i = end + 3; continue;
       }
       let j = i + 1, out = "";
@@ -36,6 +37,7 @@ function tokenize(src) {
         if (src[j] === "\\") { out += JSON.parse('"' + src.slice(j, j + 2) + '"'); j += 2; }
         else out += src[j++];
       }
+      if (j >= src.length) throw new Error("unterminated string");
       toks.push({ str: out }); i = j + 1; continue;
     }
     const m = /^-?\d+(\.\d+)?([eE][+-]?\d+)?/.exec(src.slice(i));
@@ -52,13 +54,14 @@ function parse(src) {
   let pos = 0;
   const peek = () => toks[pos], next = () => toks[pos++];
   const expect = (t) => { if (next() !== t) throw new Error("expected " + t); };
-  function value(vars) {
+  function value(vars, depth = 0) {
+    if (depth > 32) throw new Error("query nested too deeply");
     const t = next();
     if (t === "$") return vars[next().name];
-    if (t === "[") { const arr = []; while (peek() !== "]") arr.push(value(vars)); expect("]"); return arr; }
+    if (t === "[") { const arr = []; while (peek() !== "]") arr.push(value(vars, depth + 1)); expect("]"); return arr; }
     if (t === "{") {
       const obj = {};
-      while (peek() !== "}") { const k = next().name; expect(":"); obj[k] = value(vars); }
+      while (peek() !== "}") { const k = next().name; expect(":"); obj[k] = value(vars, depth + 1); }
       expect("}"); return obj;
     }
     if (t && t.str !== undefined) return t.str;
@@ -71,7 +74,8 @@ function parse(src) {
     }
     throw new Error("bad value");
   }
-  function selectionSet(vars) {
+  function selectionSet(vars, depth = 0) {
+    if (depth > 32) throw new Error("query nested too deeply");
     expect("{");
     const fields = [];
     while (peek() !== "}") {
@@ -85,7 +89,7 @@ function parse(src) {
         expect(")");
       }
       let children = null;
-      if (peek() === "{") children = selectionSet(vars);
+      if (peek() === "{") children = selectionSet(vars, depth + 1);
       fields.push({ name, alias, args, children });
     }
     expect("}");

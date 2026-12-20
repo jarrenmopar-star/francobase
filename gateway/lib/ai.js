@@ -21,12 +21,16 @@ function safeBaseUrl(raw, allowLocal) {
   if (allowLocal && /^https?:$/.test(u.protocol))
     return u.toString().replace(/\/+$/, "");
   if (u.protocol !== "https:") return null;
+  if (u.username || u.password) return null; // credentials in URL leak into logs
   const host = u.hostname.toLowerCase();
   if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return null;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
     const [a, b] = host.split(".").map(Number);
     if (a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) ||
-        (a === 192 && b === 168) || (a === 169 && b === 254)) return null;
+        (a === 192 && b === 168) || (a === 169 && b === 254) ||
+        (a === 100 && b >= 64 && b <= 127) || // CGNAT shared address space
+        (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) ||
+        (a === 198 && b === 51) || (a === 203 && b === 0) || a >= 240) return null;
   }
   if (host.includes(":")) return null; // IPv6 literal
   return u.toString().replace(/\/+$/, "");

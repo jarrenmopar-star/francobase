@@ -10,14 +10,19 @@ const crypto = require("crypto");
 const authLib = require("./auth");
 
 // minimal CBOR decoder (maps, arrays, bytes, text, ints)
-function cborDecode(buf, offset = 0) {
+function cborDecode(buf, offset = 0, depth = 0) {
+  if (depth > 32) throw new Error("CBOR nested too deeply");
+  if (offset >= buf.length) throw new Error("truncated CBOR");
   const first = buf[offset++];
   const major = first >> 5;
   let len = first & 0x1f;
-  if (len === 24) len = buf[offset++];
-  else if (len === 25) { len = buf.readUInt16BE(offset); offset += 2; }
-  else if (len === 26) { len = buf.readUInt32BE(offset); offset += 4; }
-  else if (len === 27) { len = Number(buf.readBigUInt64BE(offset)); offset += 8; }
+  if (len === 31) throw new Error("indefinite-length CBOR not supported");
+  if (len === 24) { if (offset + 1 > buf.length) throw new Error("truncated CBOR"); len = buf[offset++]; }
+  else if (len === 25) { if (offset + 2 > buf.length) throw new Error("truncated CBOR"); len = buf.readUInt16BE(offset); offset += 2; }
+  else if (len === 26) { if (offset + 4 > buf.length) throw new Error("truncated CBOR"); len = buf.readUInt32BE(offset); offset += 4; }
+  else if (len === 27) { if (offset + 8 > buf.length) throw new Error("truncated CBOR"); len = Number(buf.readBigUInt64BE(offset)); offset += 8; }
+  if ((major === 2 || major === 3) && offset + len > buf.length)
+    throw new Error("truncated CBOR");
   switch (major) {
     case 0: return [len, offset];
     case 1: return [-1 - len, offset];
@@ -25,14 +30,14 @@ function cborDecode(buf, offset = 0) {
     case 3: return [buf.toString("utf8", offset, offset + len), offset + len];
     case 4: {
       const arr = [];
-      for (let i = 0; i < len; i++) { const [v, o] = cborDecode(buf, offset); arr.push(v); offset = o; }
+      for (let i = 0; i < len; i++) { const [v, o] = cborDecode(buf, offset, depth + 1); arr.push(v); offset = o; }
       return [arr, offset];
     }
     case 5: {
       const map = new Map();
       for (let i = 0; i < len; i++) {
-        const [k, o1] = cborDecode(buf, offset);
-        const [v, o2] = cborDecode(buf, o1);
+        const [k, o1] = cborDecode(buf, offset, depth + 1);
+        const [v, o2] = cborDecode(buf, o1, depth + 1);
         map.set(k, v); offset = o2;
       }
       return [map, offset];
@@ -40,18 +45,22 @@ function cborDecode(buf, offset = 0) {
     case 7:
       if (len === 20) return [false, offset];
       if (len === 21) return [true, offset];
-      return [null, offset];
+      if (len === 22) return [null, offset];
+      throw new Error("unsupported CBOR simple/float value");
     default: throw new Error("unsupported CBOR major " + major);
   }
 }
 function parseAuthData(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 37) throw new Error("authenticator data too short");
   const rpIdHash = buf.subarray(0, 32);
   const flags = buf[32];
   const signCount = buf.readUInt32BE(33);
   let offset = 37, credentialId = null, publicKeyJwk = null;
   if (flags & 0x40) { // attested credential data
     offset += 16; // AAGUID
+    if (offset + 2 > buf.length) throw new Error("truncated attested credential data");
     const idLen = buf.readUInt16BE(offset); offset += 2;
+    if (offset + idLen > buf.length) throw new Error("truncated credential id");
     credentialId = buf.subarray(offset, offset + idLen); offset += idLen;
     const [cose] = cborDecode(buf, offset);
     const kty = cose.get(1), alg = cose.get(3);
