@@ -56,7 +56,7 @@ const { data } = await supabase.from("todos").select("*");
 
 ## Honest gaps vs Supabase
 
-Discord OAuth is code-ready but not live on the hosted demo yet. Phone OTP and Neon branching code shipped in v1.6.0, but hosted SMS sending and Neon branch activation still need provider credentials. Realtime is not Phoenix-protocol compatible. There is no managed PITR/read-replica/branching UI, compliance certification, support desk, or SLA yet, and CORS is permissive by default. You operate it; free-tier hosting cold-starts after idle.
+v1.6.1 is a security-hardening release: GraphQL parser hang fix, passkey CBOR bounds checks, AI base-URL SSRF guard, installer shell-interpolation and secrets-permission fixes, plus regression tests and a boot-smoke CI gate. No new features. Discord OAuth is code-ready but not live on the hosted demo yet. Phone OTP and Neon branching code shipped in v1.6.0, but hosted SMS sending and Neon branch activation still need provider credentials. Realtime is not Phoenix-protocol compatible. There is no managed PITR/read-replica/branching UI, compliance certification, support desk, or SLA yet, and CORS is permissive by default. You operate it; free-tier hosting cold-starts after idle.
 
 ## Hosted Pro
 

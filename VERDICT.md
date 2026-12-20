@@ -32,7 +32,7 @@ Understating is safer than overstating, but documentation that disagrees with it
 
 ### Correction status
 
-- `/health` now reports **1.6.0**.
+- `/health` now reports **1.6.1** (Dec 20 security-hardening release; the alignment fixes below shipped in 1.6.0, and 1.6.1 adds the GraphQL/CBOR/SSRF/installer fixes with regression tests). Score unchanged pending independent retest.
 - npm latest is **1.6.0**.
 - The `npx francobase` installer clones the pinned **`v1.6.0`** tag.
 - The README demo-tools link and honest-gaps section now match v1.6.0, including which hosted activations are still pending.

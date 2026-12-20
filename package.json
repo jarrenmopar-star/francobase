@@ -16,7 +16,7 @@
   "license": "MIT",
   "name": "francobase",
   "repository": "github:jarrenmopar-star/francobase",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "files": [
     "bin/francobase.mjs",
     "README.md",
