@@ -25,7 +25,7 @@ if (spawnSync("docker", ["--version"]).status !== 0) {
   process.exit(1);
 }
 if (!existsSync(join(dir, "docker-compose.yml"))) {
-  run("git", ["clone", "--depth", "1", "--branch", "v1.6.0",
+  run("git", ["clone", "--depth", "1", "--branch", "v1.6.1",
               "https://github.com/jarrenmopar-star/francobase.git", dir]);
 }
 const envPath = join(dir, ".env");
