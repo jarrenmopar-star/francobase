@@ -525,7 +525,7 @@ const server = http.createServer(async (req, res) => {
       // 200 so a dead optional module cannot restart-loop the container on
       // Render; monitors must alert on ok:false / degraded:true.
       const allUp = mods.every((m) => m.up);
-      return send(res, 200, { ok: allUp, degraded: !allUp, service: "francobase-core", version: CONFIG.version || "1.6.0", modules: mods, time: new Date().toISOString() });
+      return send(res, 200, { ok: allUp, degraded: !allUp, service: "francobase-core", version: CONFIG.version || "1.6.1", modules: mods, time: new Date().toISOString() });
     }
     // Public anon key (2026-12-08): the anon key is publishable by design
     // (RLS-gated, safe to bake into client HTML — Supabase ships it the
