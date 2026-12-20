@@ -5,34 +5,75 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Unit tests
-        run: node --test gateway/lib/jwt.test.js
+          package-manager-cache: false
+      - name: Unit tests (JWT + hardening regressions)
+        run: node --test gateway/lib/jwt.test.js gateway/lib/hardening.test.js
       - name: Syntax-check every JS/MJS file
+        run: find gateway bin \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
+      - name: Syntax-check dashboard inline JS and shell scripts
         run: |
-          fail=0
-          for f in $(find gateway bin -name '*.js' -o -name '*.mjs'); do
-            node --check "$f" || fail=1
-          done
-          exit $fail
-      - name: Version consistency (package = config = installer pin)
+          node -e '
+            const fs = require("fs"), vm = require("vm");
+            const html = fs.readFileSync("gateway/dashboard.html", "utf8");
+            const blocks = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+            if (!blocks.length) { console.error("no dashboard script found"); process.exit(1); }
+            for (const b of blocks) new vm.Script(b);
+            console.log("dashboard JS syntax OK (" + blocks.length + " block)");
+          '
+          for f in start.sh bin/*.sh; do bash -n "$f"; done
+          echo "shell syntax OK"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Deno modules (realtime, market, tools)
+        run: deno check realtime/run.ts realtime/pgoutput.ts market/run.ts tools/run.ts
+      - name: Version consistency (package = config = installer = server fallback = README)
         run: |
           node -e '
             const fs = require("fs");
             const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
             const cfg = JSON.parse(fs.readFileSync("config.json", "utf8")).version;
             const inst = fs.readFileSync("bin/francobase.mjs", "utf8");
-            const pin = (inst.match(/--branch v([0-9]+\.[0-9]+\.[0-9]+)/) || [])[1];
-            console.log({ package: pkg, config: cfg, installerPin: pin });
-            if (!pkg || pkg !== cfg || pkg !== pin) {
-              console.error("VERSION DRIFT: package, config.json and installer pin must match");
+            const pin = (inst.match(/--branch["\x27,\s]+v([0-9]+\.[0-9]+\.[0-9]+)/) || [])[1];
+            const server = fs.readFileSync("gateway/server.js", "utf8");
+            const fallback = (server.match(/CONFIG\.version \|\| "([0-9]+\.[0-9]+\.[0-9]+)"/) || [])[1];
+            const readme = fs.readFileSync("README.md", "utf8");
+            const readmeOk = readme.includes("v" + pkg);
+            console.log({ package: pkg, config: cfg, installerPin: pin, serverFallback: fallback, readmeMentions: readmeOk });
+            if (!pkg || pkg !== cfg || pkg !== pin || pkg !== fallback || !readmeOk) {
+              console.error("VERSION DRIFT: package, config.json, installer pin, server fallback and README must match");
               process.exit(1);
             }
           '
+      - name: Boot smoke test (gateway starts, /health reports package version, dashboard serves)
+        run: |
+          PORT=18080 FB_JWT_SECRET=ci-smoke-secret-at-least-32-characters node gateway/server.js &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18080/health > /tmp/health.json; then break; fi
+            sleep 1
+          done
+          cat /tmp/health.json
+          node -e '
+            const fs = require("fs");
+            const health = JSON.parse(fs.readFileSync("/tmp/health.json", "utf8"));
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+            if (health.service !== "francobase-core") { console.error("wrong service"); process.exit(1); }
+            if (health.version !== pkg) { console.error("health version " + health.version + " != package " + pkg); process.exit(1); }
+            console.log("health version OK:", health.version);
+          '
+          curl -sf http://127.0.0.1:18080/dashboard > /dev/null
+          echo "dashboard OK"
