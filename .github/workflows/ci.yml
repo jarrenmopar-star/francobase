@@ -18,8 +18,8 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Unit tests (JWT + hardening regressions)
-        run: node --test gateway/lib/jwt.test.js gateway/lib/hardening.test.js
+      - name: Unit tests (JWT + hardening + utility regressions)
+        run: node --test gateway/lib/jwt.test.js gateway/lib/hardening.test.js gateway/lib/utility.test.js
       - name: Syntax-check every JS/MJS file
         run: find gateway bin \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
       - name: Syntax-check dashboard inline JS and shell scripts
