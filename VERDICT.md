@@ -87,3 +87,34 @@ A 4 out of 10 published by the people who built the thing is worth more than a 1
 - Source: https://github.com/jarrenmopar-star/francobase
 - npm: https://www.npmjs.com/package/francobase
 - Demo tools: https://wantprompt.com/francobase-tools.html
+
+## Dated retest note — 2026-12-23 scale proof (score unchanged)
+
+A local k6 scale-proof package now exists (`loadtest/` + `SCALE-PROOF.md`).
+On the local v1.6.1 instance, REST table reads and storage bucket listing
+completed 200-VU ramping runs with 0 HTTP errors (p95 195.50 ms and
+181.31 ms respectively). Anonymous signup completed with 0 HTTP errors at
+25.39 req/s before its synthetic-user safety cap stopped the run. The
+health endpoint initially false-reported degraded under load because every
+request TCP-probed every module; caching/coalescing probes for 2 seconds
+raised health throughput from 413.06 to 766.11 req/s and cut p95 from
+1,011.57 ms to 31.34 ms in a same-script rerun.
+
+This is a dated measurement note, not a score revision. The original
+4/10 verdict and dimension scores above are unchanged pending independent
+retest. The tests were loopback-only, single-host, short-duration, and
+narrow (empty RLS table read, bucket metadata only, anonymous signup only);
+see `SCALE-PROOF.md` for methodology, raw summary files, cleanup, and
+honest limits.
+
+## Dated retest note — 2026-12-23 utility pack v1.7.0 (score unchanged)
+
+Item 5 above (bucket-metadata enumeration + CORS) is now addressed in code:
+private buckets are listed only for their owner or service_role, a private
+bucket's metadata returns 404 to everyone else, and `FB_CORS_ORIGINS`
+restricts CORS to an exact-origin allowlist (still permissive when unset, so
+local development keeps working; `/admin/doctor` warns until it is set).
+v1.7.0 also adds capabilities/OpenAPI discovery, doctor diagnostics, CSV
+import/export, and bulk vector delete, and ships the health-probe cache from
+the scale-proof note above to every copy. Score unchanged pending
+independent retest; backups/PITR and a second maintainer remain open.

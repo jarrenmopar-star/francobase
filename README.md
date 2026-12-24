@@ -25,6 +25,7 @@ Hosted free tiers pause idle projects, demand a card, or shut down. FrancoBase i
 - **Vector search** — pgvector HNSW cosine search by vector or plain text (Gemini Embedding free tier), async embedding queue with dead-letter state.
 - **Admin** — service-role SQL endpoint with safety rails, table/stats/log inspection, webhooks + scheduled jobs with attempts/backoff/dead-letter.
 - **Dashboard** — single HTML file, zero external requests. Includes a read-only demo mode.
+- **Utility pack (v1.7.0)** — `GET /utility/capabilities` feature/provider discovery for clients and agents, `GET /utility/openapi.json`, service-role `GET /admin/doctor` diagnostics (RLS gaps, queues, storage, backup freshness, warnings), CSV import/export for any public table (`POST /admin/csv/import|export`, dry-run + upsert, formula-injection-safe export), and bulk vector delete (`POST /vectors/delete`). Dashboard Utility tab included.
 - **Modules** — pluggable Deno processes (marketplace + demo tools included as examples).
 
 ## Quickstart (Render + Neon, $0)
@@ -54,9 +55,25 @@ const supabase = createClient("https://your-francobase.example.com", ANON_KEY);
 const { data } = await supabase.from("todos").select("*");
 ```
 
+## Utility endpoints
+
+```bash
+curl https://your-francobase.example.com/utility/capabilities   # what's on, no secrets
+curl https://your-francobase.example.com/utility/openapi.json   # FrancoBase-specific API spec
+curl -H "Authorization: Bearer $SERVICE_ROLE_KEY" .../admin/doctor
+curl -X POST -H "Authorization: Bearer $SERVICE_ROLE_KEY" -H 'content-type: application/json' \
+  -d '{"table":"todos","limit":1000}' .../admin/csv/export
+curl -X POST -H "Authorization: Bearer $SERVICE_ROLE_KEY" -H 'content-type: application/json' \
+  -d '{"table":"todos","csv":"title,done\nship it,false","dry_run":true}' .../admin/csv/import
+```
+
+Set `FB_CORS_ORIGINS=https://your-app.example.com` to restrict CORS to your
+frontends (exact-origin allowlist; unset = permissive for local dev). Private
+storage buckets are only listed for their owner or service_role.
+
 ## Honest gaps vs Supabase
 
-v1.6.1 is a security-hardening release: GraphQL parser hang fix, passkey CBOR bounds checks, AI base-URL SSRF guard, installer shell-interpolation and secrets-permission fixes, plus regression tests and a boot-smoke CI gate. No new features. Discord OAuth is code-ready but not live on the hosted demo yet. Phone OTP and Neon branching code shipped in v1.6.0, but hosted SMS sending and Neon branch activation still need provider credentials. Realtime is not Phoenix-protocol compatible. There is no managed PITR/read-replica/branching UI, compliance certification, support desk, or SLA yet, and CORS is permissive by default. You operate it; free-tier hosting cold-starts after idle.
+v1.7.0 is a utility release (capabilities/OpenAPI discovery, doctor diagnostics, CSV import/export, vector bulk delete, CORS allowlist, private-bucket metadata fix, health-probe cache from the Dec 23 scale proof). v1.6.1 was a security-hardening release: GraphQL parser hang fix, passkey CBOR bounds checks, AI base-URL SSRF guard, installer shell-interpolation and secrets-permission fixes, plus regression tests and a boot-smoke CI gate. No new features. Discord OAuth is code-ready but not live on the hosted demo yet. Phone OTP and Neon branching code shipped in v1.6.0, but hosted SMS sending and Neon branch activation still need provider credentials. Realtime is not Phoenix-protocol compatible. There is no managed PITR/read-replica/branching UI, compliance certification, support desk, or SLA yet, and CORS is permissive unless you set `FB_CORS_ORIGINS`. You operate it; free-tier hosting cold-starts after idle.
 
 ## Hosted Pro
 
