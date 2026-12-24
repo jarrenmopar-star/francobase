@@ -26,6 +26,7 @@ const storagePlusLib = require("./lib/storage-plus");
 const templatesLib = require("./lib/templates");
 const passkeyLib = require("./lib/passkey");
 const branchesPhoneLib = require("./lib/branches-phone");
+const utilityLib = require("./lib/utility");
 
 const ENV = loadEnv();
 const CONFIG = JSON.parse(fs.readFileSync(path.join(FB, "config.json"), "utf8"));
@@ -38,13 +39,18 @@ if (String(JWT_SECRET).length < 32) console.error("WARNING: FB_JWT_SECRET is sho
 
 
 // ---------- helpers ----------
+function corsEnv() {
+  const e = { ...ENV };
+  for (const k of ["FB_CORS_ORIGINS", "FB_DEMO"]) {
+    if (process.env[k] !== undefined) e[k] = process.env[k];
+  }
+  return e;
+}
 function send(res, status, obj) {
   const body = typeof obj === "string" ? obj : JSON.stringify(obj);
   res.writeHead(status, {
     "content-type": typeof obj === "string" ? "text/html; charset=utf-8" : "application/json",
-    "access-control-allow-origin": "*",
-    "access-control-allow-headers": "*",
-    "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
+    ...utilityLib.corsHeaders(res.req, corsEnv()),
   });
   res.end(body);
 }
@@ -205,7 +211,7 @@ function proxy(req, res, port, stripPrefix, timeoutMs = 60000) {
   up = http.request(
     { host: "127.0.0.1", port, method: req.method, path: targetPath, headers, timeout: timeoutMs },
     (upRes) => {
-      const hdrs = { ...upRes.headers, "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS" };
+      const hdrs = { ...upRes.headers, ...utilityLib.corsHeaders(req, corsEnv()), "access-control-allow-headers": "*", "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS" };
       delete hdrs["content-length"]; // body may be re-framed by pipe; keep chunked safe
       res.writeHead(upRes.statusCode || 502, hdrs);
       upRes.pipe(res);
@@ -273,7 +279,7 @@ function proxyBuffered(req, res, port, stripPrefix, bodyBuf, storeFn, timeoutMs 
         }
         res.writeHead(upRes.statusCode || 502, {
           "content-type": ct,
-          "access-control-allow-origin": "*",
+          ...utilityLib.corsHeaders(req, corsEnv()),
           "access-control-allow-headers": "*",
           "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
         });
@@ -315,7 +321,7 @@ async function handleIdempotentRest(req, res, stripPrefix, idemKey) {
     }
     res.writeHead(Number(cached.status), {
       "content-type": cached.content_type || "application/json",
-      "access-control-allow-origin": "*",
+      ...utilityLib.corsHeaders(req, corsEnv()),
       "access-control-allow-headers": "*",
       "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
       "x-idempotency-replayed": "true",
@@ -478,6 +484,29 @@ function tcpUp(port, timeoutMs = 1000) {
     s.on("error", () => done(false));
   });
 }
+// Health probes are cached/coalesced for 2s. The 2026-12-23 k6 scale
+// proof showed per-request TCP probes to every module timing out under
+// load (p95 ~1s, false degraded responses) even though modules were up.
+// A short cache keeps monitor semantics while removing probe fan-out
+// from the hot path; concurrent health checks share one probe round.
+let healthProbeCache = { expiresAt: 0, promise: null };
+function healthModules() {
+  const now = Date.now();
+  if (healthProbeCache.promise && healthProbeCache.expiresAt > now) {
+    return healthProbeCache.promise;
+  }
+  const promise = (async () => {
+    const mods = [];
+    for (const m of enabledModules()) {
+      const ports = Object.values(m.routes || {}).map((s) => (typeof s === "number" ? s : s.port));
+      const ups = await Promise.all(ports.map((p) => tcpUp(Number(p))));
+      mods.push({ name: m.name, enabled: true, up: ups.every(Boolean) });
+    }
+    return mods;
+  })();
+  healthProbeCache = { expiresAt: now + 2000, promise };
+  return promise;
+}
 
 // Helpers passed to parity libs. env: .env file values overlaid with
 // FB_*/PGSSLMODE process env (Render injects secrets via process env).
@@ -486,7 +515,7 @@ function libHelpers() {
   for (const [k, v] of Object.entries(process.env)) {
     if (k.startsWith("FB_") || k === "PGSSLMODE") env[k] = v;
   }
-  return { send, readJson, readBody, bearer, requireAuth, db, jwt, env };
+  return { send, readJson, readBody, bearer, requireAuth, db, jwt, env, version: CONFIG.version };
 }
 const HELPERS = libHelpers();
 
@@ -503,7 +532,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/" && req.method === "GET") {
       const mods = enabledModules().map((m) => `<li><b>${m.name}</b> — ${m.description || ""} (v${m.version || "?"})</li>`).join("");
-      return send(res, 200, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>FrancoBase — Free Self-Hosted Supabase Alternative</title><meta name="description" content="FrancoBase: lean self-hosted backend-as-a-service. PostgreSQL, PostgREST REST API, auth with MFA, storage with signed URLs, realtime WebSockets, pgvector semantic search. $0, no card, no idle pausing."><link rel="canonical" href="https://wantprompt.com/francobase.html"><meta property="og:title" content="FrancoBase — Free Self-Hosted Supabase Alternative"><meta property="og:description" content="Postgres, REST, auth, storage, realtime, vector search — self-hosted and free."><meta property="og:url" content="https://wantprompt.com/francobase.html"></head><body><h1>FrancoBase</h1><p>Lean self-hosted backend-as-a-service — a free Supabase alternative: PostgreSQL, REST API, auth, storage, realtime, and vector search. <a href="https://wantprompt.com/francobase.html">Learn more</a>.</p><p> <a href="/dashboard">dashboard</a> · <a href="/health">health</a> · <a href="/rest/">REST</a> · <a href="/functions/relay/?action=health">relay health</a></p><ul>${mods}</ul></body></html>`);
+      return send(res, 200, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>FrancoBase — Free Self-Hosted Supabase Alternative</title><meta name="description" content="FrancoBase: lean self-hosted backend-as-a-service. PostgreSQL, PostgREST REST API, auth with MFA, storage with signed URLs, realtime WebSockets, pgvector semantic search. $0, no card, no idle pausing."><link rel="canonical" href="https://wantprompt.com/francobase.html"><meta property="og:title" content="FrancoBase — Free Self-Hosted Supabase Alternative"><meta property="og:description" content="Postgres, REST, auth, storage, realtime, vector search — self-hosted and free."><meta property="og:url" content="https://wantprompt.com/francobase.html"></head><body><h1>FrancoBase</h1><p>Lean self-hosted backend-as-a-service — a free Supabase alternative: PostgreSQL, REST API, auth, storage, realtime, and vector search. <a href="https://wantprompt.com/francobase.html">Learn more</a>.</p><p> <a href="/dashboard">dashboard</a> · <a href="/health">health</a> · <a href="/utility/capabilities">capabilities</a> · <a href="/rest/">REST</a> · <a href="/functions/relay/?action=health">relay health</a></p><ul>${mods}</ul></body></html>`);
     }
     /* Read-only demo session: mint a short-lived anon JWT (RLS-bound,
        same powers as the public anon key) so evaluators can browse the
@@ -515,17 +544,12 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true, key, role: "anon", expires_in: 3600 });
     }
     if (url.pathname === "/health" && req.method === "GET") {
-      const mods = [];
-      for (const m of enabledModules()) {
-        const ports = Object.values(m.routes || {}).map((s) => (typeof s === "number" ? s : s.port));
-        const ups = await Promise.all(ports.map((p) => tcpUp(Number(p))));
-        mods.push({ name: m.name, enabled: true, up: ups.every(Boolean) });
-      }
+      const mods = await healthModules();
       // ok must reflect module state (it was hardcoded true). Status stays
       // 200 so a dead optional module cannot restart-loop the container on
       // Render; monitors must alert on ok:false / degraded:true.
       const allUp = mods.every((m) => m.up);
-      return send(res, 200, { ok: allUp, degraded: !allUp, service: "francobase-core", version: CONFIG.version || "1.6.1", modules: mods, time: new Date().toISOString() });
+      return send(res, 200, { ok: allUp, degraded: !allUp, service: "francobase-core", version: CONFIG.version || "1.7.0", modules: mods, time: new Date().toISOString() });
     }
     // Public anon key (2026-12-08): the anon key is publishable by design
     // (RLS-gated, safe to bake into client HTML — Supabase ships it the
@@ -554,7 +578,7 @@ const server = http.createServer(async (req, res) => {
       }
       try {
         const ts = await metaTypes();
-        res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*" });
+        res.writeHead(200, { "content-type": "text/plain; charset=utf-8", ...utilityLib.corsHeaders(req, corsEnv()) });
         return res.end(ts);
       } catch (e) { return send(res, 502, { ok: false, error: "type generation failed: " + e.message }); }
     }
@@ -595,6 +619,14 @@ const server = http.createServer(async (req, res) => {
       if (await storageLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "unknown storage route" });
     }
+    // Utility pack (2026-12-23): capabilities/OpenAPI discovery, doctor,
+    // backup status, CSV import/export, vector bulk delete.
+    if (parts[0] === "utility" ||
+        (parts[0] === "admin" && ["doctor", "backup", "csv"].includes(parts[1])) ||
+        (parts[0] === "vectors" && parts[1] === "delete")) {
+      if (await utilityLib.handle(req, res, parts, url, HELPERS)) return;
+      return send(res, 404, { ok: false, error: "not found" });
+    }
     // Admin API + vector search (2026-12-06). /admin/rls-simulate above
     // stays in core; adminLib returns false for it.
     if (parts[0] === "vectors" ||
@@ -628,7 +660,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/dashboard" && req.method === "GET") {
       try {
         const html = fs.readFileSync(path.join(__dirname, "dashboard.html"), "utf8");
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "access-control-allow-origin": "*" });
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...utilityLib.corsHeaders(req, corsEnv()) });
         return res.end(html);
       } catch { return send(res, 404, { ok: false, error: "dashboard not installed" }); }
     }
@@ -671,7 +703,7 @@ const server = http.createServer(async (req, res) => {
                 } catch {}
                 res.writeHead(upRes.statusCode || 502, {
                   "content-type": upRes.headers["content-type"] || "application/json",
-                  "access-control-allow-origin": "*",
+                  ...utilityLib.corsHeaders(req, corsEnv()),
                   "access-control-allow-headers": "*",
                   "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
                 });

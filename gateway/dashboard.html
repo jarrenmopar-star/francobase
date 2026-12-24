@@ -142,6 +142,7 @@ td .cell.json{cursor:pointer}
     <button class="nav-btn" data-tab="functions">Functions</button>
     <button class="nav-btn" data-tab="graphql">GraphQL</button>
     <button class="nav-btn" data-tab="ai">AI</button>
+    <button class="nav-btn" data-tab="utility">Utility</button>
     <button class="nav-btn" data-tab="logs">Logs</button>
     <div class="spacer"></div>
     <button class="nav-btn" id="disconnect-btn">Disconnect</button>
@@ -426,7 +427,7 @@ $("#demo-btn").addEventListener("click", function () {
 $("#disconnect-btn").addEventListener("click", disconnect);
 
 /* ---------- tabs ---------- */
-var TAB_TITLES = { overview: "Overview", tables: "Tables", sql: "SQL Editor", auth: "Auth", storage: "Storage", hooks: "Webhooks & Jobs", functions: "Edge Functions", graphql: "GraphQL", ai: "AI", logs: "Logs" };
+var TAB_TITLES = { overview: "Overview", tables: "Tables", sql: "SQL Editor", auth: "Auth", storage: "Storage", hooks: "Webhooks & Jobs", functions: "Edge Functions", graphql: "GraphQL", ai: "AI", utility: "Utility", logs: "Logs" };
 function showTab(tab) {
   state.tab = tab;
   $("#tab-title").textContent = TAB_TITLES[tab] || tab;
@@ -435,7 +436,7 @@ function showTab(tab) {
   });
   var c = $("#content");
   c.innerHTML = loadingHtml();
-  var render = { overview: renderOverview, tables: renderTables, sql: renderSql, auth: renderAuth, storage: renderStorage, hooks: renderHooks, functions: renderFunctions, graphql: renderGraphql, ai: renderAi, logs: renderLogs }[tab];
+  var render = { overview: renderOverview, tables: renderTables, sql: renderSql, auth: renderAuth, storage: renderStorage, hooks: renderHooks, functions: renderFunctions, graphql: renderGraphql, ai: renderAi, utility: renderUtility, logs: renderLogs }[tab];
   if (render) render(c);
 }
 document.querySelectorAll(".nav-btn[data-tab]").forEach(function (b) {
@@ -446,6 +447,64 @@ document.addEventListener("click", function (e) {
   if (cell) cell.classList.toggle("expanded");
 });
 
+
+
+/* ---------- utility (2026-12-23) ---------- */
+function renderUtility(c) {
+  c.innerHTML =
+    '<div class="card"><h3>Capabilities</h3><div id="util-cap" class="muted">Loading…</div></div>' +
+    '<div class="card"><h3>Doctor</h3><div id="util-doc" class="muted">Loading…</div></div>' +
+    '<div class="card"><h3>CSV export / import (service_role)</h3>' +
+    '<input id="util-table" placeholder="table_name" style="width:220px"> ' +
+    '<button id="util-export" class="btn">Export CSV</button> ' +
+    '<span id="util-msg" class="muted"></span>' +
+    '<textarea id="util-csv" rows="6" style="width:100%;font-family:monospace" placeholder="id,name&#10;1,example"></textarea>' +
+    '<button id="util-dry" class="btn">Dry-run import</button> ' +
+    '<button id="util-import" class="btn">Import</button></div>';
+  api("/utility/capabilities").then(function (r) {
+    var d = r.data || {};
+    $("#util-cap").innerHTML = "v" + esc(d.version) + " · CORS " + esc(d.security && d.security.cors) +
+      " · OAuth google " + (d.features.oauth.google ? "on" : "off") +
+      " / github " + (d.features.oauth.github ? "on" : "off") +
+      " / discord " + (d.features.oauth.discord ? "on" : "off") +
+      " · embeddings " + (d.features.embedding_provider ? "on" : "off") +
+      ' · <a href="/utility/openapi.json" target="_blank" rel="noopener">OpenAPI</a>';
+  }, function (e) { $("#util-cap").textContent = e.message; });
+  api("/admin/doctor").then(function (r) {
+    var d = r.data || {};
+    var warns = (d.warnings || []).map(function (w) {
+      return '<div class="list-item">⚠ ' + esc(w) + "</div>";
+    }).join("");
+    $("#util-doc").innerHTML =
+      "<div>DB " + esc(d.database && d.database.postgres_version) + " · " +
+      esc(d.auth && d.auth.users) + " users · backup " + esc(d.backup && d.backup.status) + "</div>" +
+      (warns || '<div class="list-item">No warnings ✓</div>');
+  }, function (e) { $("#util-doc").textContent = "Needs service_role key (" + e.message + ")"; });
+  function table() { return $("#util-table").value.trim(); }
+  $("#util-export").addEventListener("click", function () {
+    api("/admin/csv/export", { method: "POST", body: { table: table(), limit: 10000 } })
+      .then(function (r) {
+        var blob = new Blob([r.data.csv], { type: "text/csv" });
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = table() + ".csv";
+        a.click();
+        URL.revokeObjectURL(a.href);
+        $("#util-msg").textContent = "Exported " + r.data.rows + " rows ✓";
+      }, function (e) { $("#util-msg").textContent = e.message; });
+  });
+  function doImport(dry) {
+    api("/admin/csv/import", { method: "POST",
+      body: { table: table(), csv: $("#util-csv").value, dry_run: dry } })
+      .then(function (r) {
+        $("#util-msg").textContent = dry
+          ? "Dry run OK: " + r.data.would_import + " rows would import ✓"
+          : "Imported " + r.data.imported + " rows ✓";
+      }, function (e) { $("#util-msg").textContent = e.message; });
+  }
+  $("#util-dry").addEventListener("click", function () { doImport(true); });
+  $("#util-import").addEventListener("click", function () { doImport(false); });
+}
 
 /* ---------- functions / graphql / ai (2026-12-15) ---------- */
 function renderFunctions(c) {
