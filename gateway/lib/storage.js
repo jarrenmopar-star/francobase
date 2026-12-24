@@ -446,12 +446,16 @@ async function bucketApi(c, req, res, rest, url) {
     const b = await bucketRow(c, id);
     return c.send(res, 200, { ...bucketJson(b), name: b.id });
   }
-  // GET /storage/v1/bucket — list
+  // GET /storage/v1/bucket — list. Private bucket metadata is
+  // owner/service_role only (2026-12-23 audit fix: any anonymous
+  // sign-in could enumerate every bucket name + public flag).
   if (rest.length === 0 && req.method === "GET") {
     const claims = requireWriter(c, req);
+    const visible = claims.role === "service_role"
+      ? "" : ` WHERE public = true OR owner = ${c.db.lit(claims.sub || "")}`;
     const rows = await c.db.queryAs(claims.role, claims,
       `SELECT id, name, public, file_size_limit, allowed_mime_types, owner, created_at, updated_at ` +
-      `FROM storage.buckets ORDER BY created_at, id`);
+      `FROM storage.buckets${visible} ORDER BY created_at, id`);
     return c.send(res, 200, rows.map(bucketJson));
   }
   if (rest.length >= 1) {
@@ -468,8 +472,11 @@ async function bucketApi(c, req, res, rest, url) {
     }
     if (rest.length !== 1) throw fail(404, "not found");
     if (req.method === "GET") {
-      optionalAuth(c, req);
+      const claims = optionalAuth(c, req);
       const bucket = await requireBucket(c, id);
+      const visible = bucket.public || (claims &&
+        (claims.role === "service_role" || bucket.owner === claims.sub));
+      if (!visible) throw fail(404, "bucket not found");
       return c.send(res, 200, bucketJson(bucket));
     }
     if (req.method === "PUT") {
