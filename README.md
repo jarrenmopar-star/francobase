@@ -1,5 +1,10 @@
 # FrancoBase
 
+[![CI](https://github.com/jarrenmopar-star/francobase/actions/workflows/ci.yml/badge.svg)](https://github.com/jarrenmopar-star/francobase/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/jarrenmopar-star/francobase)](https://github.com/jarrenmopar-star/francobase/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![npm](https://img.shields.io/npm/v/francobase)](https://www.npmjs.com/package/francobase)
+
 **A free, self-hosted Supabase alternative.** PostgreSQL + PostgREST REST API with row-level security, GoTrue-style auth (email/password, magic links, TOTP MFA, Google + GitHub OAuth, passkeys), storage buckets with signed URLs + S3 protocol + TUS resumable uploads + image transforms, realtime WebSockets (broadcast, presence, Postgres changes), Edge Functions, GraphQL, pgvector semantic search with automatic embeddings, and an AI-native layer (MCP server for agents, RAG chat-with-your-data BYOK, auto-embed triggers) — in one Docker container, with a dashboard. No idle-project pausing, no credit card, your data in your Postgres.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy)
@@ -12,6 +17,19 @@
 ## Why
 
 Hosted free tiers pause idle projects, demand a card, or shut down. FrancoBase is the lean backend a small app actually needs, self-hosted for $0 on free tiers (Neon Postgres + Render) or on any box with Docker.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  App[Your app / supabase-js] --> GW[Core gateway :8080<br/>auth · storage · GraphQL<br/>edge functions · MCP · dashboard]
+  Agent[AI agent] -->|MCP /ai/mcp| GW
+  GW --> PGRST[PostgREST :3000]
+  GW --> RT[Realtime :8200<br/>broadcast · presence · PG changes]
+  PGRST --> PG[(PostgreSQL 16<br/>RLS · pgvector)]
+  RT --> PG
+  GW --> PG
+```
 
 ## Features
 
@@ -44,6 +62,9 @@ docker compose up -d db
 docker compose up --build
 # dashboard at http://localhost:8080/dashboard
 ```
+
+Prebuilt image (gateway; bring your own Postgres as above):
+`docker pull ghcr.io/jarrenmopar-star/francobase:latest`
 
 ## Using it from your app
 
