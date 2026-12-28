@@ -4,6 +4,8 @@
 [![Release](https://img.shields.io/github/v/release/jarrenmopar-star/francobase)](https://github.com/jarrenmopar-star/francobase/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![npm](https://img.shields.io/npm/v/francobase)](https://www.npmjs.com/package/francobase)
+[![Featured on Open Source Alternative](https://opensourcealternative.dev/badges/featured.svg)](https://opensourcealternative.dev)
+[![Featured on LaunchIgniter](https://launchigniter.com/api/badge/francobase?theme=dark)](https://launchigniter.com/products/francobase)
 
 **A free, self-hosted Supabase alternative.** PostgreSQL + PostgREST REST API with row-level security, GoTrue-style auth (email/password, magic links, TOTP MFA, Google + GitHub OAuth, passkeys), storage buckets with signed URLs + S3 protocol + TUS resumable uploads + image transforms, realtime WebSockets (broadcast, presence, Postgres changes), Edge Functions, GraphQL, pgvector semantic search with automatic embeddings, and an AI-native layer (MCP server for agents, RAG chat-with-your-data BYOK, auto-embed triggers) — in one Docker container, with a dashboard. No idle-project pausing, no credit card, your data in your Postgres.
 
