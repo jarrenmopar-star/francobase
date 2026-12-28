@@ -40,7 +40,7 @@ flowchart LR
 - **REST** — real PostgREST: tables become endpoints with filters, ordering, pagination, embedded joins; RLS decides what each role sees.
 - **Storage** — buckets with RLS, upload/download/list/move/copy, public URLs, HMAC signed URLs (≤7 days), signed uploads, S3 protocol (SigV4), TUS resumable uploads, image transforms.
 - **Edge Functions + GraphQL** — deploy/invoke JS functions (Deno sandbox, versioning); pg_graphql-style GraphQL endpoint with RLS.
-- **AI-native** — MCP server so AI agents can query/manage your backend, RAG chat-with-your-data (bring your own key, incl. local Ollama), auto-embedding triggers on table writes. Supabase doesn't ship this.
+- **AI-native** — MCP server so AI agents can query/manage your backend, RAG chat-with-your-data (bring your own key, incl. local Ollama), auto-embedding triggers on table writes. Supabase doesn't ship this. Stdio clients (Claude Desktop, Cursor): `node bin/mcp-stdio.mjs` with `FB_MCP_URL` + `FB_MCP_TOKEN` set bridges to your instance's `/ai/mcp`.
 - **Templates + cost view** — todo/blog/chat/store app templates with RLS included; `/admin/cost` usage vs free-tier limits.
 - **Realtime** — WebSocket broadcast + presence + Postgres change streaming via logical replication, with slot self-healing and client resync events.
 - **Vector search** — pgvector HNSW cosine search by vector or plain text (Gemini Embedding free tier), async embedding queue with dead-letter state.
