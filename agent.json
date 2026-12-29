@@ -1,0 +1,22 @@
+{
+  "name": "FrancoBase",
+  "version": "1.0.0",
+  "description": "Free self-hosted Supabase alternative: Postgres, auth, storage, realtime, and vector search in one Docker container. Site: https://wantprompt.com/francobase.html",
+  "capabilities": [
+    "postgres: full Postgres database, self-hosted",
+    "auth: user authentication",
+    "storage: file/object storage",
+    "realtime: realtime subscriptions",
+    "vector-search: pgvector embeddings search",
+    "single-container: one Docker container, no vendor lock-in"
+  ],
+  "install": {
+    "docker": "See README in https://github.com/jarrenmopar-star/francobase for the one-container Docker setup",
+    "site": "https://wantprompt.com/francobase.html",
+    "repo": "https://github.com/jarrenmopar-star/francobase"
+  },
+  "pricing": {
+    "free": "Free and self-hosted; you pay only for your own hosting"
+  },
+  "honesty": "FrancoBase runs on your infrastructure: your data stays in your Postgres. It is a Supabase alternative, not affiliated with Supabase."
+}
