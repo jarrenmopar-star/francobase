@@ -1,0 +1,18 @@
+# FrancoBase
+
+FrancoBase is an MIT-licensed, self-hosted PostgreSQL backend. The hosted Pro offering is waitlist-only; this project does not charge users and has no checkout flow.
+
+## Agent access
+
+- HTTP MCP endpoint: `POST /ai/mcp`
+- MCP stdio bridge: `node bin/mcp-stdio.mjs`; configure `FB_MCP_URL` and `FB_MCP_TOKEN`.
+- MCP tools: `health`, `vector_search`, `list_tables`, and `table_rows` (up to 100 rows). All four tools are read-only. `list_tables` returns approximate row counts.
+- MCP requests require a service-role JWT or the configured `FB_MCP_TOKEN`. Treat this credential as privileged because table reads use the instance service role.
+- `POST /ai/chat` is authenticated and requires a caller-supplied AI provider key. `POST /ai/auto-embed` changes database triggers and requires a service-role JWT; it is not exposed as an MCP tool. There is no built-in human approval engine: get operator approval before invoking this write endpoint. Other writes use their endpoint authentication rules.
+- `GET /utility/capabilities` and `GET /utility/openapi.json` provide public API discovery.
+
+## Documentation
+
+- Setup, feature list, and endpoint examples: `README.md`
+- Security boundaries: `SECURITY.md`
+- License: `LICENSE`

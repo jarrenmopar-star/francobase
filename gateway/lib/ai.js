@@ -122,7 +122,7 @@ const MCP_TOOLS = [
   { name: "vector_search", description: "Semantic search over embedded documents",
     inputSchema: { type: "object", properties: {
       query: { type: "string" }, match_count: { type: "integer" } }, required: ["query"] } },
-  { name: "list_tables", description: "List public tables with row counts",
+  { name: "list_tables", description: "List public tables with approximate row counts",
     inputSchema: { type: "object", properties: {} } },
   { name: "table_rows", description: "Read rows from a public table (max 100)",
     inputSchema: { type: "object", properties: {
@@ -163,7 +163,7 @@ async function handleMcp(c, req, res, body) {
   if (method === "initialize") {
     return rpc(id, { protocolVersion: "2025-03-26",
       capabilities: { tools: {} },
-      serverInfo: { name: "francobase", version: "1.2.0" } }), true;
+      serverInfo: { name: "francobase", version: "1.7.0" } }), true;
   }
   if (method === "notifications/initialized") { res.writeHead(202); res.end(); return true; }
   if (method === "tools/list") return rpc(id, { tools: MCP_TOOLS }), true;

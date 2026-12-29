@@ -40,7 +40,7 @@ flowchart LR
 - **REST** — real PostgREST: tables become endpoints with filters, ordering, pagination, embedded joins; RLS decides what each role sees.
 - **Storage** — buckets with RLS, upload/download/list/move/copy, public URLs, HMAC signed URLs (≤7 days), signed uploads, S3 protocol (SigV4), TUS resumable uploads, image transforms.
 - **Edge Functions + GraphQL** — deploy/invoke JS functions (Deno sandbox, versioning); pg_graphql-style GraphQL endpoint with RLS.
-- **AI-native** — MCP server so AI agents can query/manage your backend, RAG chat-with-your-data (bring your own key, incl. local Ollama), auto-embedding triggers on table writes. Supabase doesn't ship this. Stdio clients (Claude Desktop, Cursor): `node bin/mcp-stdio.mjs` with `FB_MCP_URL` + `FB_MCP_TOKEN` set bridges to your instance's `/ai/mcp`.
+- **AI-native** — MCP exposes health, semantic search, table discovery, and bounded table reads to agents. These tools are read-only and require a service-role JWT or configured `FB_MCP_TOKEN`; the stdio bridge is `node bin/mcp-stdio.mjs` with `FB_MCP_URL` and `FB_MCP_TOKEN` set. RAG chat uses your own provider key, and auto-embedding setup is a separate service-role-only endpoint. No agent write tool is exposed.
 - **Templates + cost view** — todo/blog/chat/store app templates with RLS included; `/admin/cost` usage vs free-tier limits.
 - **Realtime** — WebSocket broadcast + presence + Postgres change streaming via logical replication, with slot self-healing and client resync events.
 - **Vector search** — pgvector HNSW cosine search by vector or plain text (Gemini Embedding free tier), async embedding queue with dead-letter state.
@@ -101,7 +101,7 @@ v1.7.0 is a utility release (capabilities/OpenAPI discovery, doctor diagnostics,
 
 ## Hosted Pro
 
-Don't want to run it? A hosted tier with backups and support is in the works — see https://wantprompt.com/francobase.html.
+Hosted Pro is waitlist-only; it is not available for purchase and FrancoBase does not charge users. See https://wantprompt.com/francobase.html.
 
 ## License
 
