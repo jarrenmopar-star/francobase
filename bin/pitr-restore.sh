@@ -64,6 +64,11 @@ for f in "$BASE"/*.tar.gz; do
     echo "pitr-restore: $f contains escaping tar entries — refusing" >&2; exit 1
   fi
 done
+if [ -f "$BASE/backup_manifest" ]; then
+  [ -f "$BASE/backup_manifest.sha256" ] || { echo "pitr-restore: backup_manifest has no sha256 sidecar — unverified, refusing" >&2; exit 1; }
+  expected="$(awk '{print $1}' "$BASE/backup_manifest.sha256")"
+  [ "$(sha "$BASE/backup_manifest")" = "$expected" ] || { echo "pitr-restore: SHA-256 MISMATCH on backup_manifest" >&2; exit 1; }
+fi
 echo "pitr-restore: base sidecars verified, $wal_count WAL segments available"
 
 mkdir -p "$DEST"
@@ -78,9 +83,13 @@ fi
 # Recovery config. restore_command must FAIL (non-zero) for a missing
 # segment so Postgres stops instead of skipping required WAL: plain cp
 # does exactly that. Never use `cp ... || true` here.
+# Postgres rejects a trailing Z in recovery_target_time (verified live
+# PG17, 2026-12-30 drill) — normalize to +00:00 for the config file.
+TARGET_PG="$TARGET"
+case "$TARGET_PG" in *Z) TARGET_PG="${TARGET_PG%Z}+00:00";; esac
 {
   printf "restore_command = 'cp %s/%%f %%p'\n" "$WAL"
-  printf "recovery_target_time = '%s'\n" "$TARGET"
+  printf "recovery_target_time = '%s'\n" "$TARGET_PG"
   printf "recovery_target_timeline = 'latest'\n"
   printf "recovery_target_action = 'promote'\n"
 } >> "$DEST/postgresql.auto.conf"

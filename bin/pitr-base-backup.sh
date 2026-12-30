@@ -37,10 +37,12 @@ pg_basebackup --dbname="$DATABASE_URL" --pgdata="$TMP" \
 [ -s "$TMP/base.tar.gz" ] || { echo "pitr-base: pg_basebackup produced no base.tar.gz" >&2; exit 1; }
 tar -tzf "$TMP/base.tar.gz" > "$TMP/.listing"
 grep -qx 'PG_VERSION' "$TMP/.listing" || { echo "pitr-base: base.tar.gz has no PG_VERSION — not a data directory" >&2; exit 1; }
-grep -qx 'backup_manifest' "$TMP/.listing" || { echo "pitr-base: base.tar.gz has no backup_manifest" >&2; exit 1; }
+# --format=tar writes backup_manifest as a SIBLING of base.tar.gz, never
+# inside it (verified live against PG17, 2026-12-30 drill)
+[ -s "$TMP/backup_manifest" ] || { echo "pitr-base: pg_basebackup produced no backup_manifest" >&2; exit 1; }
 rm -f "$TMP/.listing"
 
-for f in "$TMP"/*.tar.gz; do
+for f in "$TMP"/*.tar.gz "$TMP/backup_manifest"; do
   if command -v sha256sum >/dev/null 2>&1; then
     (cd "$TMP" && sha256sum "$(basename "$f")") > "$f.sha256"
   else
