@@ -615,6 +615,16 @@ const server = http.createServer(async (req, res) => {
       if (await authLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "unknown auth route" });
     }
+    // Storage-plus MUST dispatch before generic storage: the generic
+    // block 404s every /storage/* path it does not own, which shadowed
+    // render/TUS/S3 entirely (advertised since v1.4, dead through the
+    // gateway until 2026-12-29). Guarded by lib/route-order.test.js.
+    if (parts[0] === "storage" && parts[1] === "v1" &&
+        (parts[2] === "render" || parts[2] === "s3" ||
+         (parts[2] === "upload" && parts[3] === "resumable"))) {
+      if (await storagePlusLib.handle(req, res, parts, url, HELPERS)) return;
+      return send(res, 404, { ok: false, error: "not found" });
+    }
     if (parts[0] === "storage") {
       if (await storageLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "unknown storage route" });
@@ -641,12 +651,6 @@ const server = http.createServer(async (req, res) => {
     }
     if (parts[0] === "admin" && (parts[1] === "templates" || parts[1] === "cost")) {
       if (await templatesLib.handle(req, res, parts, url, HELPERS)) return;
-      return send(res, 404, { ok: false, error: "not found" });
-    }
-    if (parts[0] === "storage" && parts[1] === "v1" &&
-        (parts[2] === "render" || parts[2] === "s3" ||
-         (parts[2] === "upload" && parts[3] === "resumable"))) {
-      if (await storagePlusLib.handle(req, res, parts, url, HELPERS)) return;
       return send(res, 404, { ok: false, error: "not found" });
     }
     if (parts[0] === "graphql") {
