@@ -10,9 +10,20 @@ FrancoBase is an MIT-licensed, self-hosted PostgreSQL backend. The hosted Pro of
 - MCP requests require a service-role JWT or the configured `FB_MCP_TOKEN`. Treat this credential as privileged because table reads use the instance service role.
 - `POST /ai/chat` is authenticated and requires a caller-supplied AI provider key. `POST /ai/auto-embed` changes database triggers and requires a service-role JWT; it is not exposed as an MCP tool. There is no built-in human approval engine: get operator approval before invoking this write endpoint. Other writes use their endpoint authentication rules.
 - `GET /utility/capabilities` and `GET /utility/openapi.json` provide public API discovery.
+- Service-role `GET /admin/backup/verify` proves the latest local backup intact (archive header, SHA-256 sidecar, counts manifest, pg_restore TOC); `bin/backup.sh` + `bin/restore-drill.sh` are the operator backup/restore-drill pair.
 
 ## Documentation
 
 - Setup, feature list, and endpoint examples: `README.md`
 - Security boundaries: `SECURITY.md`
 - License: `LICENSE`
+
+## The stack (all free tier, cross-linked)
+- WantPrompt: https://wantprompt.com/ | agent.json https://wantprompt.com/agent.json | llms.txt https://wantprompt.com/llms.txt | 47 free MCP tools, no auth; 120 prompts free library
+- DotShip: https://jarrenmopar-star.github.io/dotship/ | agent.json https://jarrenmopar-star.github.io/dotship/agent.json | llms.txt https://jarrenmopar-star.github.io/dotship/llms.txt | Free builder namespace; claims human-reviewed; nothing charged
+- FrancoBase: https://francobase-render.onrender.com/health | agent.json https://francobase-render.onrender.com/agent.json (not yet live - 404 on 2026-12-29; file staged in repo public/) | llms.txt https://francobase-render.onrender.com/llms.txt (not yet live - 404 on 2026-12-29; file staged in repo public/) | MIT self-host free; hosted Pro waitlist-only, no checkout
+- ProofShip: https://jarrenmopar-star.github.io/proofship/ | agent.json https://jarrenmopar-star.github.io/proofship/agent.json | llms.txt https://jarrenmopar-star.github.io/proofship/llms.txt | Free local CLI, BYOK/free-tier models; no paid plan live
+- HomeRelay: https://jarrenmopar-star.github.io/dotship/registry/homerelay.json | agent.json https://jarrenmopar-star.github.io/dotship/homerelay/agent.json (staged; 404 until DotShip Pages redeploys) | llms.txt https://jarrenmopar-star.github.io/dotship/homerelay/llms.txt (staged; 404 until DotShip Pages redeploys) | Local pattern only, not hosted; no charges, no public device links
+- StackBridge: https://jarrenmopar-star.github.io/dotship/stackbridge/ | agent.json https://jarrenmopar-star.github.io/dotship/stackbridge/agent.json (staged; 404 until DotShip Pages redeploys) | llms.txt https://jarrenmopar-star.github.io/dotship/stackbridge/llms.txt (staged; 404 until DotShip Pages redeploys) | Free static registry/contract; no server, accounts, or charges; Pro later (held)
+
+Honesty: staged/not-yet-live endpoints are marked as such; HomeRelay is a local pattern only (not hosted); StackBridge is static files only (no hosted API); FrancoBase hosted Pro is waitlist-only.
