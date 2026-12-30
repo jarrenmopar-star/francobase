@@ -1,22 +1,64 @@
 {
-  "name": "FrancoBase",
-  "version": "1.0.0",
-  "description": "Free self-hosted Supabase alternative: Postgres, auth, storage, realtime, and vector search in one Docker container. Site: https://wantprompt.com/francobase.html",
-  "capabilities": [
-    "postgres: full Postgres database, self-hosted",
-    "auth: user authentication",
-    "storage: file/object storage",
-    "realtime: realtime subscriptions",
-    "vector-search: pgvector embeddings search",
-    "single-container: one Docker container, no vendor lock-in"
-  ],
-  "install": {
-    "docker": "See README in https://github.com/jarrenmopar-star/francobase for the one-container Docker setup",
-    "site": "https://wantprompt.com/francobase.html",
-    "repo": "https://github.com/jarrenmopar-star/francobase"
+ "name": "FrancoBase",
+ "version": "1.0",
+ "description": "MIT self-host free; hosted Pro waitlist-only, no checkout",
+ "url": "https://francobase-render.onrender.com/health",
+ "free_tier": "MIT self-host free; hosted Pro waitlist-only, no checkout",
+ "capabilities": [
+  "mit-v1.8.0",
+  "self-host-postgres-backend",
+  "mcp-4-read-only-tools",
+  "ghcr",
+  "backup-integrity-verify"
+ ],
+ "endpoints": {
+  "health": "https://francobase-render.onrender.com/health",
+  "mcp": "POST /ai/mcp on your own instance (auth required)"
+ },
+ "llms_txt": "https://francobase-render.onrender.com/llms.txt (not yet live - 404 on 2026-12-29; file staged in repo public/)",
+ "honesty": "Endpoints listed only where live-verified 2026-12-29 or explicitly marked staged/not-yet-live. No user, revenue, or benchmark claims.",
+ "stack": [
+  {
+   "name": "WantPrompt",
+   "url": "https://wantprompt.com/",
+   "agent_json": "https://wantprompt.com/agent.json",
+   "llms_txt": "https://wantprompt.com/llms.txt",
+   "free_tier": "47 free MCP tools, no auth; 120 prompts free library"
   },
-  "pricing": {
-    "free": "Free and self-hosted; you pay only for your own hosting"
+  {
+   "name": "DotShip",
+   "url": "https://jarrenmopar-star.github.io/dotship/",
+   "agent_json": "https://jarrenmopar-star.github.io/dotship/agent.json",
+   "llms_txt": "https://jarrenmopar-star.github.io/dotship/llms.txt",
+   "free_tier": "Free builder namespace; claims human-reviewed; nothing charged"
   },
-  "honesty": "FrancoBase runs on your infrastructure: your data stays in your Postgres. It is a Supabase alternative, not affiliated with Supabase."
+  {
+   "name": "FrancoBase",
+   "url": "https://francobase-render.onrender.com/health",
+   "agent_json": "https://francobase-render.onrender.com/agent.json (not yet live - 404 on 2026-12-29; file staged in repo public/)",
+   "llms_txt": "https://francobase-render.onrender.com/llms.txt (not yet live - 404 on 2026-12-29; file staged in repo public/)",
+   "free_tier": "MIT self-host free; hosted Pro waitlist-only, no checkout"
+  },
+  {
+   "name": "ProofShip",
+   "url": "https://jarrenmopar-star.github.io/proofship/",
+   "agent_json": "https://jarrenmopar-star.github.io/proofship/agent.json",
+   "llms_txt": "https://jarrenmopar-star.github.io/proofship/llms.txt",
+   "free_tier": "Free local CLI, BYOK/free-tier models; no paid plan live"
+  },
+  {
+   "name": "HomeRelay",
+   "url": "https://jarrenmopar-star.github.io/dotship/registry/homerelay.json",
+   "agent_json": "https://jarrenmopar-star.github.io/dotship/homerelay/agent.json (staged; 404 until DotShip Pages redeploys)",
+   "llms_txt": "https://jarrenmopar-star.github.io/dotship/homerelay/llms.txt (staged; 404 until DotShip Pages redeploys)",
+   "free_tier": "Local pattern only, not hosted; no charges, no public device links"
+  },
+  {
+   "name": "StackBridge",
+   "url": "https://jarrenmopar-star.github.io/dotship/stackbridge/",
+   "agent_json": "https://jarrenmopar-star.github.io/dotship/stackbridge/agent.json (staged; 404 until DotShip Pages redeploys)",
+   "llms_txt": "https://jarrenmopar-star.github.io/dotship/stackbridge/llms.txt (staged; 404 until DotShip Pages redeploys)",
+   "free_tier": "Free static registry/contract; no server, accounts, or charges; Pro later (held)"
+  }
+ ]
 }

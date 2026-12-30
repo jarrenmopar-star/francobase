@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release (currently v1.7.0) receives security fixes.
+Only the latest release (currently v1.8.0) receives security fixes.
 
 ## Reporting a vulnerability
 
@@ -18,9 +18,11 @@ project maintained by one person — there is no bug bounty.
 - Row-level security is enforced by Postgres policies; the service-role key
   bypasses RLS by design — treat it like a root password.
 - CORS is permissive by default for compatibility; set `FB_CORS_ORIGINS`
-  to an exact allowlist for production. Direct storage download responses
-  still send a permissive CORS header (known gap).
+  to an exact allowlist for production. The allowlist covers every
+  surface, including direct storage downloads, image render, TUS and S3.
 - Edge Functions run your own code in a Deno subprocess with network access;
   they are not a hostile multi-tenant sandbox.
-- There is no point-in-time recovery or read-replica story yet; backups are
-  scheduled dumps. See [VERDICT.md](VERDICT.md) for the full gap list.
+- There is no point-in-time recovery or read-replica story yet. Backups
+  are scheduled dumps (`bin/backup.sh`) with SHA-256 sidecars and counts
+  manifests; `GET /admin/backup/verify` and `bin/restore-drill.sh` prove
+  a dump is intact and restorable. See [VERDICT.md](VERDICT.md).
