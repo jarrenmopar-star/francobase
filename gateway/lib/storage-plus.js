@@ -12,6 +12,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
+const { corsHeaders } = require("./utility");
 
 const DEFAULT_ROOT = path.join(__dirname, "..", "..", "data", "storage");
 const BUCKET_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$/;
@@ -62,7 +63,7 @@ async function renderImage(c, req, res, parts, url) {
     if (res.headersSent) return;
     if (code !== 0 || !chunks.length) return c.fail(422, "image transform failed");
     res.writeHead(200, { "Content-Type": "image/" + format,
-      "Cache-Control": "public, max-age=3600" });
+      "Cache-Control": "public, max-age=3600", ...c.cors });
     res.end(Buffer.concat(chunks));
   });
   return true;
@@ -76,7 +77,7 @@ async function tus(c, req, res, parts, url) {
   catch (e) { return c.fail(e.status || 401, e.message); }
   fs.mkdirSync(tusDir(), { recursive: true });
   const tusHeaders = { "Tus-Resumable": "1.0.0", "Tus-Version": "1.0.0",
-    "Tus-Extension": "creation,termination" };
+    "Tus-Extension": "creation,termination", ...c.cors };
   if (req.method === "POST" && parts.length === 4) {
     const length = parseInt(req.headers["upload-length"], 10);
     if (!Number.isFinite(length) || length < 0 || length > 500 * 1024 * 1024)
@@ -103,6 +104,13 @@ async function tus(c, req, res, parts, url) {
   const metaFile = path.join(tusDir(), id + ".json"), partFile = path.join(tusDir(), id + ".part");
   if (!fs.existsSync(metaFile)) return c.fail(404, "upload not found");
   const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+  // Owner binding: the upload id alone was the only credential on
+  // HEAD/PATCH/DELETE. Now that this route is reachable through the
+  // gateway, a different authenticated user gets the same 404 as a
+  // nonexistent upload (no existence leak). service_role bypasses.
+  if (claims.role !== "service_role" &&
+      String(meta.owner) !== String(claims.sub || claims.role))
+    return c.fail(404, "upload not found");
   if (req.method === "HEAD") {
     res.writeHead(200, { ...tusHeaders, "Upload-Offset": String(meta.offset),
       "Upload-Length": String(meta.length), "Cache-Control": "no-store" });
@@ -169,12 +177,12 @@ function verifySigV4(c, req, url) {
 async function s3(c, req, res, parts, url) {
   const err = verifySigV4(c, req, url);
   if (err) {
-    res.writeHead(403, { "Content-Type": "application/xml" });
+    res.writeHead(403, { "Content-Type": "application/xml", ...c.cors });
     res.end(`<?xml version="1.0"?><Error><Code>AccessDenied</Code><Message>${xmlEsc(err)}</Message></Error>`);
     return true;
   }
   const bucket = parts[3], rel = parts.slice(4).map(decodeURIComponent).join("/");
-  const xml = (body) => { res.writeHead(200, { "Content-Type": "application/xml" }); res.end(body); return true; };
+  const xml = (body) => { res.writeHead(200, { "Content-Type": "application/xml", ...c.cors }); res.end(body); return true; };
   if (!bucket) {
     const rows = await c.db.query("SELECT id, created_at FROM storage.buckets ORDER BY id");
     return xml(`<?xml version="1.0"?><ListAllMyBucketsResult><Buckets>` +
@@ -193,12 +201,12 @@ async function s3(c, req, res, parts, url) {
   const full = fsPath(c.root, bucket, rel);
   if (req.method === "GET" || req.method === "HEAD") {
     if (!full || !fs.existsSync(full)) {
-      res.writeHead(404, { "Content-Type": "application/xml" });
+      res.writeHead(404, { "Content-Type": "application/xml", ...c.cors });
       res.end(`<?xml version="1.0"?><Error><Code>NoSuchKey</Code></Error>`);
       return true;
     }
     const data = fs.readFileSync(full);
-    res.writeHead(200, { "Content-Length": data.length,
+    res.writeHead(200, { "Content-Length": data.length, ...c.cors,
       ETag: '"' + crypto.createHash("md5").update(data).digest("hex") + '"' });
     res.end(req.method === "HEAD" ? undefined : data);
     return true;
@@ -212,7 +220,7 @@ async function s3(c, req, res, parts, url) {
       `(${c.db.lit(bucket)}, ${c.db.lit(rel)}, 's3', ${body.length}, ` +
       `${c.db.lit(req.headers["content-type"] || "application/octet-stream")}) ` +
       `ON CONFLICT (bucket, path) DO UPDATE SET size = EXCLUDED.size, updated_at = now() RETURNING id`).catch(() => []);
-    res.writeHead(200, { ETag: '"' + crypto.createHash("md5").update(body).digest("hex") + '"' });
+    res.writeHead(200, { ...c.cors, ETag: '"' + crypto.createHash("md5").update(body).digest("hex") + '"' });
     res.end();
     return true;
   }
@@ -220,7 +228,7 @@ async function s3(c, req, res, parts, url) {
     fs.rmSync(full, { force: true }); fs.rmSync(full + ".owner", { force: true });
     await c.db.queryReturning(
       `DELETE FROM storage.objects WHERE bucket = ${c.db.lit(bucket)} AND path = ${c.db.lit(rel)} RETURNING id`).catch(() => []);
-    res.writeHead(204); res.end();
+    res.writeHead(204, c.cors); res.end();
     return true;
   }
   return c.fail(405, "method not allowed");
@@ -229,7 +237,7 @@ async function s3(c, req, res, parts, url) {
 async function handle(req, res, parts, url, helpers) {
   const { send, readBody, requireAuth, db } = helpers;
   const env = { ...(helpers.env || {}), ...process.env };
-  const c = { send, readBody, requireAuth, db, env,
+  const c = { send, readBody, requireAuth, db, env, cors: corsHeaders(req, env),
     root: env.FB_STORAGE_ROOT || DEFAULT_ROOT,
     fail: (s, e) => { send(res, s, { ok: false, error: e }); return true; } };
   try {

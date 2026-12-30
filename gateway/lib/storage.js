@@ -32,6 +32,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { corsHeaders } = require("./utility");
 
 const FB = path.join(__dirname, "..", "..");
 // Same root server.js computes (path.join(FB, "data", "storage")); env
@@ -56,15 +57,17 @@ function ctx(helpers) {
   const h = helpers || {};
   const db = h.db || require("./db");
   const jwt = h.jwt || require("./jwt");
-  const env = h.env || db.loadEnv();
+  const env = { ...(h.env || db.loadEnv()) };
+  // Process env wins for the CORS allowlist (Render injects it there);
+  // libHelpers already overlays FB_*, this keeps standalone use honest.
+  if (process.env.FB_CORS_ORIGINS !== undefined)
+    env.FB_CORS_ORIGINS = process.env.FB_CORS_ORIGINS;
   const secret = env.FB_JWT_SECRET;
   const send = h.send || ((res, status, obj) => {
     const body = typeof obj === "string" ? obj : JSON.stringify(obj);
     res.writeHead(status, {
       "content-type": typeof obj === "string" ? "text/html; charset=utf-8" : "application/json",
-      "access-control-allow-origin": "*",
-      "access-control-allow-headers": "*",
-      "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
+      ...corsHeaders(res.req, env),
     });
     res.end(body);
   });
@@ -327,12 +330,13 @@ async function serveObject(c, res, bucket, rel, role, claims, opts = {}) {
     if (owner !== caller && !bucket.public && role !== "service_role") throw fail(404, "not found");
   }
   const data = fs.readFileSync(bp.full);
+  // Direct downloads obey FB_CORS_ORIGINS like every other surface.
+  // This hardcoded "*" was the documented known gap: setting an
+  // allowlist still let any site read public/signed objects cross-origin.
   res.writeHead(200, {
     "content-type": opts.legacyMime ? extMime(rel) : ((row && row.mime) || extMime(rel)),
     "content-length": String(data.length),
-    "access-control-allow-origin": "*",
-    "access-control-allow-headers": "*",
-    "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
+    ...corsHeaders(res.req, c.env),
   });
   res.end(data);
   return true;
@@ -910,4 +914,4 @@ async function handle(req, res, parts, url, helpers) {
   }
 }
 
-module.exports = { handle, reconcile };
+module.exports = { handle, reconcile, _internals: { ctx, serveObject } };

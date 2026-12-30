@@ -53,3 +53,112 @@ test("openapi documents utility + admin routes with auth", () => {
   }
   assert.ok(spec.paths["/admin/doctor"].get.security);
 });
+
+// ---------- backup integrity ----------
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
+const { backupStatus, verifyBackup, parseManifest, handle } = require("./utility");
+
+function fakeBackup({ manifest = '{"public.notes": 3, "auth.users": 2}',
+  sidecar = true, ageMs = 0, manifestAgeMs = null, body = null } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fb-backup-"));
+  const dump = body !== null ? body
+    : Buffer.concat([Buffer.from([0x50,0x47,0x44,0x4d,0x50,1,15,0,4,8,1]),
+        Buffer.from("fake-archive-body")]);
+  fs.writeFileSync(path.join(dir, "latest.dump"), dump);
+  if (manifest !== null) fs.writeFileSync(path.join(dir, "latest.counts.json"), manifest);
+  if (sidecar) {
+    const hex = crypto.createHash("sha256").update(dump).digest("hex");
+    fs.writeFileSync(path.join(dir, "latest.dump.sha256"), `${hex}  latest.dump\n`);
+  }
+  const t = new Date(Date.now() - ageMs);
+  fs.utimesSync(path.join(dir, "latest.dump"), t, t);
+  if (manifest !== null) {
+    const mt = new Date(Date.now() - (manifestAgeMs === null ? ageMs : manifestAgeMs));
+    fs.utimesSync(path.join(dir, "latest.counts.json"), mt, mt);
+  }
+  const stub = path.join(dir, "pg_restore_stub.sh");
+  fs.writeFileSync(stub, "#!/bin/sh\necho '; header'\necho '1; TABLE public notes'\n");
+  fs.chmodSync(stub, 0o755);
+  return { FB_BACKUP_DIR: dir, FB_PG_RESTORE: stub };
+}
+test("backupStatus: verified-shape backup is fresh, manifest totals exact", () => {
+  const st = backupStatus(fakeBackup());
+  assert.strictEqual(st.status, "fresh");
+  assert.deepStrictEqual(st.problems, []);
+  assert.strictEqual(st.header.archive_version, "1.15.0");
+  assert.strictEqual(st.manifest.total_rows, 5);
+});
+test("verifyBackup: ok verdict with matching sha256 + TOC", async () => {
+  const v = await verifyBackup(fakeBackup());
+  assert.strictEqual(v.verdict, "ok");
+  assert.strictEqual(v.ok, true);
+  assert.strictEqual(v.toc.entries, 1);
+  assert.ok(v.checks.every((c) => c.ok));
+});
+test("backupStatus: zero-byte and plain-SQL dumps are corrupt, never fresh", () => {
+  assert.strictEqual(backupStatus(fakeBackup({ body: Buffer.alloc(0) })).status, "corrupt");
+  const sql = backupStatus(fakeBackup({ body: Buffer.from("CREATE TABLE x();") }));
+  assert.strictEqual(sql.status, "corrupt");
+  assert.ok(sql.problems.includes("bad_magic"));
+});
+test("verifyBackup: sha256 mismatch is corrupt (bit-rot/tamper)", async () => {
+  const env = fakeBackup();
+  fs.appendFileSync(path.join(env.FB_BACKUP_DIR, "latest.dump"), "tamper");
+  const v = await verifyBackup(env);
+  assert.strictEqual(v.verdict, "corrupt");
+  assert.ok(v.checks.find((c) => c.name === "sha256").detail.includes("MISMATCH"));
+});
+test("parseManifest: -1 sentinel excluded, invalid + duplicate keys caught", () => {
+  const m = parseManifest('{"a": 5, "b": -1, "c": 1.5, "d": -9, "e": "x"}');
+  assert.strictEqual(m.total_rows, 5);
+  assert.deepStrictEqual(m.missing_tables, ["b"]);
+  assert.deepStrictEqual(m.invalid_entries.sort(), ["c", "d", "e"]);
+  assert.strictEqual(m.valid, false);
+  assert.ok(parseManifest('{"a": 1, "a": 2}').invalid_entries.includes("manifest_duplicate_keys"));
+  assert.strictEqual(parseManifest("[1,2]").valid, false);
+  assert.strictEqual(parseManifest("not json").valid, false);
+});
+test("backupStatus: pairing mismatch, future mtime, stale, missing", () => {
+  const paired = backupStatus(fakeBackup({ manifestAgeMs: 3 * 3600000 }));
+  assert.strictEqual(paired.status, "degraded");
+  assert.ok(paired.problems.includes("manifest_pairing_mismatch"));
+  const future = backupStatus(fakeBackup({ ageMs: -3600000 }));
+  assert.notStrictEqual(future.status, "fresh");
+  assert.ok(future.problems.includes("future_mtime"));
+  assert.strictEqual(backupStatus(fakeBackup({ ageMs: 30 * 3600000 })).status, "stale");
+  assert.strictEqual(backupStatus({ FB_BACKUP_DIR: "/nonexistent-fb-dir" }).status, "missing");
+  const noSidecar = backupStatus(fakeBackup({ sidecar: false }));
+  assert.strictEqual(noSidecar.status, "degraded");
+  assert.ok(noSidecar.problems.includes("sha256_sidecar_missing"));
+});
+test("verifyBackup: oversize cap degrades honestly, never silently passes", async () => {
+  const env = fakeBackup();
+  env.FB_BACKUP_VERIFY_MAX_BYTES = "1048576";
+  fs.appendFileSync(path.join(env.FB_BACKUP_DIR, "latest.dump"),
+    Buffer.alloc(2 * 1024 * 1024));
+  const v = await verifyBackup(env);
+  assert.notStrictEqual(v.verdict, "ok");
+  assert.ok(v.checks.find((c) => c.name === "sha256").detail.includes("exceeds verify cap"));
+});
+test("handle: /admin/backup/verify is service_role only", async () => {
+  const env = fakeBackup();
+  const mk = (auth) => {
+    let out = null;
+    const helpers = { send: (res, status, body) => { out = { status, body }; },
+      readJson: async () => ({}), db: {}, env, version: "1.7.0",
+      requireAuth: () => { if (!auth) throw Object.assign(new Error("no"), { status: 403 }); return {}; } };
+    return { helpers, get: () => out };
+  };
+  const denied = mk(false);
+  await handle({ method: "GET", headers: {} }, {}, ["admin", "backup", "verify"],
+    new URL("http://x/admin/backup/verify"), denied.helpers);
+  assert.strictEqual(denied.get().status, 403);
+  const allowed = mk(true);
+  await handle({ method: "GET", headers: {} }, {}, ["admin", "backup", "verify"],
+    new URL("http://x/admin/backup/verify"), allowed.helpers);
+  assert.strictEqual(allowed.get().status, 200);
+  assert.strictEqual(allowed.get().body.verdict, "ok");
+});
