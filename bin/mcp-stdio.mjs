@@ -13,7 +13,7 @@ const TOOLS = [
   { name: "vector_search", description: "Semantic search over embedded documents",
     inputSchema: { type: "object", properties: {
       query: { type: "string" }, match_count: { type: "integer" } }, required: ["query"] } },
-  { name: "list_tables", description: "List public tables with row counts",
+  { name: "list_tables", description: "List public tables with approximate row counts",
     inputSchema: { type: "object", properties: {} } },
   { name: "table_rows", description: "Read rows from a public table (max 100)",
     inputSchema: { type: "object", properties: {
@@ -50,7 +50,7 @@ rl.on("line", async (line) => {
   if (method === "initialize") return rpc(id, {
     protocolVersion: params?.protocolVersion || "2025-03-26",
     capabilities: { tools: {} },
-    serverInfo: { name: "francobase", version: "1.7.0" } });
+    serverInfo: { name: "francobase", version: "1.8.0" } });
   if (method?.startsWith("notifications/")) return;
   if (method === "ping") return rpc(id, {});
   if (method === "tools/list") return rpc(id, { tools: TOOLS });
