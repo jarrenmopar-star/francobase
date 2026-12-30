@@ -40,7 +40,15 @@ existing segment with different contents. Exit 0 means durably archived —
 Postgres may recycle the original on that word, so the script never says
 it early.
 
-## Restore (drill monthly, disaster when needed)
+## Live drill (one command)
+
+```
+sh bin/pitr-drill.sh
+```
+
+Self-contained: scratch cluster on a high port, base backup, WAL archive, PITR restore, marker verification. Needs local Postgres binaries; proves the chain on this box, not your prod config.
+
+## Restore (disaster when needed)
 
 ```
 FB_PITR_DIR=/var/backups/francobase FB_WAL_ARCHIVE_DIR=/var/backups/francobase/wal \
@@ -74,12 +82,18 @@ however many later segments exist.
 - No encryption at rest beyond filesystem permissions (umask 077, dest
   700). Encrypt the backup volume if the data warrants it.
 - Recovery target is time-based only (no named restore points / XID).
-- Untested against a live Postgres in this build: tests fake
-  `pg_basebackup` with a correctly-shaped tarball (27 checks). First real
-  drill on your instance is part of setup, not an optional extra.
+- Live drill proven 2026-12-30 against real Postgres 17: `sh bin/pitr-drill.sh`
+  PASS in 9s (base backup, WAL archive, restore to target, marker
+  verification). Needs local PG binaries; scratch cluster only; proves the
+  chain on this box, not your prod config. The first live run caught two
+  real bugs the fake-based tests could not: `backup_manifest` is a sibling
+  of `base.tar.gz` (not inside it), and Postgres rejects a trailing `Z` in
+  `recovery_target_time` (restore now normalizes to `+00:00`).
 
 ## Tests
 
 ```
-sh tests/test-pitr.sh   # 27 checks, no Postgres required
+sh tests/test-pitr.sh        # 27 checks, no Postgres required
+sh tests/test-pitr-drill.sh  # guard matrix, no Postgres required
+npm test                     # gateway suite
 ```
