@@ -38,15 +38,15 @@ test("corsOrigin: permissive default, exact allowlist otherwise", () => {
 test("capabilities reports provider booleans, never secret values", () => {
   const cap = capabilities(
     { FB_GOOGLE_CLIENT_ID: "id", FB_GOOGLE_CLIENT_SECRET: "shh", FB_CORS_ORIGINS: "https://a.test" },
-    "1.7.0");
-  assert.strictEqual(cap.version, "1.7.0");
+    "1.8.0");
+  assert.strictEqual(cap.version, "1.8.0");
   assert.strictEqual(cap.features.oauth.google, true);
   assert.strictEqual(cap.features.oauth.discord, false);
   assert.strictEqual(cap.security.cors, "allowlist");
   assert.ok(!JSON.stringify(cap).includes("shh"));
 });
 test("openapi documents utility + admin routes with auth", () => {
-  const spec = openApi("1.7.0");
+  const spec = openApi("1.8.0");
   assert.strictEqual(spec.openapi, "3.1.0");
   for (const p of ["/utility/capabilities", "/admin/doctor", "/admin/csv/import", "/vectors/delete"]) {
     assert.ok(spec.paths[p], p);

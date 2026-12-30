@@ -163,7 +163,7 @@ async function handleMcp(c, req, res, body) {
   if (method === "initialize") {
     return rpc(id, { protocolVersion: "2025-03-26",
       capabilities: { tools: {} },
-      serverInfo: { name: "francobase", version: "1.7.0" } }), true;
+      serverInfo: { name: "francobase", version: "1.8.0" } }), true;
   }
   if (method === "notifications/initialized") { res.writeHead(202); res.end(); return true; }
   if (method === "tools/list") return rpc(id, { tools: MCP_TOOLS }), true;
