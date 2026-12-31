@@ -4,7 +4,8 @@
 # postgresql.conf:
 #   wal_level = replica
 #   archive_mode = on
-#   archive_command = 'FB_WAL_ARCHIVE_DIR=/var/backups/francobase/wal /path/to/pitr-archive-wal.sh %p %f'
+#   archive_command = 'FB_WAL_ARCHIVE_DIR=/var/backups/francobase/wal sh /path/to/pitr-archive-wal.sh %p %f'
+#   (via sh: git checkouts/uploads may not preserve the exec bit)
 #   archive_timeout = 60        # bounds RPO to ~60s of WAL
 #
 # Postgres trusts exit 0 as "this segment is durably archived" and may then
