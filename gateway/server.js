@@ -484,6 +484,7 @@ function tcpUp(port, timeoutMs = 1000) {
     s.on("error", () => done(false));
   });
 }
+
 // Health probes are cached/coalesced for 2s. The 2026-12-23 k6 scale
 // proof showed per-request TCP probes to every module timing out under
 // load (p95 ~1s, false degraded responses) even though modules were up.
@@ -542,6 +543,28 @@ const server = http.createServer(async (req, res) => {
         return send(res, 404, { ok: false, error: "demo disabled" });
       const key = jwt.sign({ role: "anon", demo: true }, JWT_SECRET, 3600);
       return send(res, 200, { ok: true, key, role: "anon", expires_in: 3600 });
+    }
+    const DISCOVERY_FILES = { "/agent.json": "agent.json", "/llms.txt": "llms.txt", "/.well-known/agent.json": "agent.json" };
+    if (Object.prototype.hasOwnProperty.call(DISCOVERY_FILES, url.pathname) && (req.method === "GET" || req.method === "HEAD")) {
+      const filename = DISCOVERY_FILES[url.pathname];
+      let body;
+      try { body = fs.readFileSync(path.join(FB, filename)); }
+      catch (e) {
+        if (req.method === "HEAD") { res.writeHead(404, { "content-type": "application/json", ...utilityLib.corsHeaders(req, corsEnv()) }); return res.end(); }
+        return send(res, 404, { ok: false, error: "not found" });
+      }
+      const ct = filename.endsWith(".json") ? "application/json" : "text/plain; charset=utf-8";
+      const etag = '"' + crypto.createHash("sha256").update(body).digest("hex").slice(0, 32) + '"';
+      const cors = utilityLib.corsHeaders(req, corsEnv());
+      const inm = String(req.headers["if-none-match"] || "").split(",").map((s) => s.trim().replace(/^W\//, ""));
+      if (inm.includes("*") || inm.includes(etag)) {
+        res.writeHead(304, { etag, "cache-control": "public, max-age=300", ...cors });
+        return res.end();
+      }
+      const headers = { "content-type": ct, "content-length": body.length, "cache-control": "public, max-age=300", etag, ...cors };
+      res.writeHead(200, headers);
+      if (req.method === "HEAD") return res.end();
+      return res.end(body);
     }
     if (url.pathname === "/health" && req.method === "GET") {
       const mods = await healthModules();
