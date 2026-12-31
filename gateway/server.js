@@ -27,6 +27,7 @@ const templatesLib = require("./lib/templates");
 const passkeyLib = require("./lib/passkey");
 const branchesPhoneLib = require("./lib/branches-phone");
 const utilityLib = require("./lib/utility");
+const discoveryLib = require("./lib/discovery");
 
 const ENV = loadEnv();
 const CONFIG = JSON.parse(fs.readFileSync(path.join(FB, "config.json"), "utf8"));
@@ -544,28 +545,8 @@ const server = http.createServer(async (req, res) => {
       const key = jwt.sign({ role: "anon", demo: true }, JWT_SECRET, 3600);
       return send(res, 200, { ok: true, key, role: "anon", expires_in: 3600 });
     }
-    const DISCOVERY_FILES = { "/agent.json": "agent.json", "/llms.txt": "llms.txt", "/.well-known/agent.json": "agent.json" };
-    if (Object.prototype.hasOwnProperty.call(DISCOVERY_FILES, url.pathname) && (req.method === "GET" || req.method === "HEAD")) {
-      const filename = DISCOVERY_FILES[url.pathname];
-      let body;
-      try { body = fs.readFileSync(path.join(FB, filename)); }
-      catch (e) {
-        if (req.method === "HEAD") { res.writeHead(404, { "content-type": "application/json", ...utilityLib.corsHeaders(req, corsEnv()) }); return res.end(); }
-        return send(res, 404, { ok: false, error: "not found" });
-      }
-      const ct = filename.endsWith(".json") ? "application/json" : "text/plain; charset=utf-8";
-      const etag = '"' + crypto.createHash("sha256").update(body).digest("hex").slice(0, 32) + '"';
-      const cors = utilityLib.corsHeaders(req, corsEnv());
-      const inm = String(req.headers["if-none-match"] || "").split(",").map((s) => s.trim().replace(/^W\//, ""));
-      if (inm.includes("*") || inm.includes(etag)) {
-        res.writeHead(304, { etag, "cache-control": "public, max-age=300", ...cors });
-        return res.end();
-      }
-      const headers = { "content-type": ct, "content-length": body.length, "cache-control": "public, max-age=300", etag, ...cors };
-      res.writeHead(200, headers);
-      if (req.method === "HEAD") return res.end();
-      return res.end(body);
-    }
+    // discovery handled by discoveryLib: "/agent.json", "/llms.txt", "/.well-known/agent.json", "HEAD", "if-none-match"
+    if (discoveryLib.handleDiscovery(req, res, FB, corsEnv())) return;
     if (url.pathname === "/health" && req.method === "GET") {
       const mods = await healthModules();
       // ok must reflect module state (it was hardcoded true). Status stays
