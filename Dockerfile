@@ -36,6 +36,7 @@ WORKDIR /app
 # Application code. Layout mirrors the VM tree so the core's relative
 # paths work unchanged: config.json at /app, server at /app/gateway.
 COPY config.json ./config.json
+COPY agent.json llms.txt ./
 COPY gateway ./gateway
 COPY realtime ./realtime
 COPY market ./market
