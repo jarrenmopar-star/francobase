@@ -9,7 +9,8 @@
   "self-host-postgres-backend",
   "mcp-4-read-only-tools",
   "ghcr",
-  "backup-integrity-verify"
+  "backup-integrity-verify",
+  "pitr-drill-ci"
  ],
  "endpoints": {
   "health": "https://francobase-render.onrender.com/health",

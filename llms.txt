@@ -10,7 +10,7 @@ FrancoBase is an MIT-licensed, self-hosted PostgreSQL backend. The hosted Pro of
 - MCP requests require a service-role JWT or the configured `FB_MCP_TOKEN`. Treat this credential as privileged because table reads use the instance service role.
 - `POST /ai/chat` is authenticated and requires a caller-supplied AI provider key. `POST /ai/auto-embed` changes database triggers and requires a service-role JWT; it is not exposed as an MCP tool. There is no built-in human approval engine: get operator approval before invoking this write endpoint. Other writes use their endpoint authentication rules.
 - `GET /utility/capabilities` and `GET /utility/openapi.json` provide public API discovery.
-- Service-role `GET /admin/backup/verify` proves the latest local backup intact (archive header, SHA-256 sidecar, counts manifest, pg_restore TOC); `bin/backup.sh` + `bin/restore-drill.sh` are the operator backup/restore-drill pair.
+- Service-role `GET /admin/backup/verify` proves the latest local backup intact (archive header, SHA-256 sidecar, counts manifest, pg_restore TOC); `bin/backup.sh` + `bin/restore-drill.sh` are the operator backup/restore-drill pair. Self-host PITR (`bin/pitr-*.sh`, docs/PITR.md) is proven by a live drill in CI (`.github/workflows/pitr-drill.yml`: real Postgres, base backup, WAL archive, point-in-time restore, marker verification; weekly + on PITR changes).
 
 ## Documentation
 
