@@ -48,6 +48,8 @@ sh bin/pitr-drill.sh
 
 Self-contained: scratch cluster on a high port, base backup, WAL archive, PITR restore, marker verification. Needs local Postgres binaries; proves the chain on this box, not your prod config.
 
+CI proves it continuously: `.github/workflows/pitr-drill.yml` installs Postgres on the runner and runs both guard suites plus this live drill on PITR-path pushes/PRs, weekly, and on demand, failing unless the drill prints its PASS line.
+
 ## Restore (disaster when needed)
 
 ```
