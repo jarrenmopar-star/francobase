@@ -257,3 +257,18 @@ test("ci.yml unit-test step runs the full gateway/lib suite via glob", () => {
   );
   assertFullSuiteGlob(full);
 });
+
+test("archive_command invokes the WAL archiver via sh (exec-bit independent)", () => {
+  const drill = read(join(root, "bin/pitr-drill.sh"));
+  assert.match(
+    drill,
+    /archive_command = '[^']*sh "\$BIN\/pitr-archive-wal\.sh" %p %f'/,
+    "drill archive_command must run pitr-archive-wal.sh via sh"
+  );
+  const docs = read(join(root, "docs/PITR.md"));
+  assert.match(
+    docs,
+    /archive_command = '[^']*sh \/path\/to\/bin\/pitr-archive-wal\.sh %p %f'/,
+    "docs archive_command example must run pitr-archive-wal.sh via sh"
+  );
+});
