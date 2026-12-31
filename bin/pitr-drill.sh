@@ -131,7 +131,7 @@ port = $PORT
 unix_socket_directories = '$DRILL'
 wal_level = replica
 archive_mode = on
-archive_command = 'FB_WAL_ARCHIVE_DIR="$WAL" "$BIN/pitr-archive-wal.sh" %p %f'
+archive_command = 'FB_WAL_ARCHIVE_DIR="$WAL" sh "$BIN/pitr-archive-wal.sh" %p %f'
 archive_timeout = 5
 max_wal_senders = 3
 EOF
@@ -171,7 +171,7 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
   if FB_PITR_DIR="$PITR" FB_WAL_ARCHIVE_DIR="$WAL" sh "$BIN/pitr-status.sh" >/dev/null 2>&1; then break; fi
   sleep 1
 done
-FB_PITR_DIR="$PITR" FB_WAL_ARCHIVE_DIR="$WAL" sh "$BIN/pitr-status.sh" >/dev/null 2>&1 || { echo "pitr-drill: status failed" >&2; exit 1; }
+FB_PITR_DIR="$PITR" FB_WAL_ARCHIVE_DIR="$WAL" sh "$BIN/pitr-status.sh" || { echo "pitr-drill: status failed; last archive log lines:" >&2; tail -n 20 "$DRILL/src.log" >&2 2>/dev/null || true; exit 1; }
 
 # stop scratch
 asuser "$PG_CTL" -D "$SRC" -m fast stop >/dev/null 2>&1
