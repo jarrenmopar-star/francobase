@@ -97,3 +97,13 @@ test("server.js discovery block handles HEAD and if-none-match", () => {
   assert.ok(server.includes('"HEAD"'), "gateway/server.js missing HEAD handling");
   assert.ok(server.includes("if-none-match"), "gateway/server.js missing if-none-match handling");
 });
+
+test("Dockerfile copies discovery files into the image", () => {
+  const dockerfile = read(path.join(ROOT, "Dockerfile"));
+  for (const f of ["agent.json", "llms.txt"]) {
+    assert.ok(
+      new RegExp(`^COPY\\b[^\\n]*\\b${f.replace(".", "\\.")}\\b`, "m").test(dockerfile),
+      `Dockerfile missing COPY for ${f} (hosted route would 404)`
+    );
+  }
+});
