@@ -18,7 +18,7 @@ In `postgresql.conf` on your FrancoBase Postgres, then restart:
 ```
 wal_level = replica
 archive_mode = on
-archive_command = 'FB_WAL_ARCHIVE_DIR=/var/backups/francobase/wal /path/to/bin/pitr-archive-wal.sh %p %f'
+archive_command = 'FB_WAL_ARCHIVE_DIR=/var/backups/francobase/wal sh /path/to/bin/pitr-archive-wal.sh %p %f'
 archive_timeout = 60
 max_wal_senders = 3
 ```
