@@ -15,8 +15,8 @@
   "health": "https://francobase-render.onrender.com/health",
   "mcp": "POST /ai/mcp on your own instance (auth required)"
  },
- "llms_txt": "https://francobase-render.onrender.com/llms.txt (not yet live - 404 on 2026-12-29; file staged in repo public/)",
- "honesty": "Endpoints listed only where live-verified 2026-12-29 or explicitly marked staged/not-yet-live. No user, revenue, or benchmark claims.",
+ "llms_txt": "https://francobase-render.onrender.com/llms.txt",
+ "honesty": "Endpoints listed only where live-verified 2026-12-30. No user, revenue, or benchmark claims.",
  "stack": [
   {
    "name": "WantPrompt",
@@ -35,8 +35,8 @@
   {
    "name": "FrancoBase",
    "url": "https://francobase-render.onrender.com/health",
-   "agent_json": "https://francobase-render.onrender.com/agent.json (not yet live - 404 on 2026-12-29; file staged in repo public/)",
-   "llms_txt": "https://francobase-render.onrender.com/llms.txt (not yet live - 404 on 2026-12-29; file staged in repo public/)",
+   "agent_json": "https://francobase-render.onrender.com/agent.json",
+   "llms_txt": "https://francobase-render.onrender.com/llms.txt",
    "free_tier": "MIT self-host free; hosted Pro waitlist-only, no checkout"
   },
   {
@@ -49,15 +49,15 @@
   {
    "name": "HomeRelay",
    "url": "https://jarrenmopar-star.github.io/dotship/registry/homerelay.json",
-   "agent_json": "https://jarrenmopar-star.github.io/dotship/homerelay/agent.json (staged; 404 until DotShip Pages redeploys)",
-   "llms_txt": "https://jarrenmopar-star.github.io/dotship/homerelay/llms.txt (staged; 404 until DotShip Pages redeploys)",
+   "agent_json": "https://jarrenmopar-star.github.io/dotship/homerelay/agent.json",
+   "llms_txt": "https://jarrenmopar-star.github.io/dotship/homerelay/llms.txt",
    "free_tier": "Local pattern only, not hosted; no charges, no public device links"
   },
   {
    "name": "StackBridge",
    "url": "https://jarrenmopar-star.github.io/dotship/stackbridge/",
-   "agent_json": "https://jarrenmopar-star.github.io/dotship/stackbridge/agent.json (staged; 404 until DotShip Pages redeploys)",
-   "llms_txt": "https://jarrenmopar-star.github.io/dotship/stackbridge/llms.txt (staged; 404 until DotShip Pages redeploys)",
+   "agent_json": "https://jarrenmopar-star.github.io/dotship/stackbridge/agent.json",
+   "llms_txt": "https://jarrenmopar-star.github.io/dotship/stackbridge/llms.txt",
    "free_tier": "Free static registry/contract; no server, accounts, or charges; Pro later (held)"
   }
  ]
