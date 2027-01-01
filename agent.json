@@ -13,7 +13,8 @@
   "pitr-drill-ci",
   "preflight-config-check",
   "rls-policy-audit",
-  "migration-safety-audit"
+  "migration-safety-audit",
+  "doctor-gate"
  ],
  "endpoints": {
   "health": "https://francobase-render.onrender.com/health",
