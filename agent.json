@@ -11,7 +11,8 @@
   "ghcr",
   "backup-integrity-verify",
   "pitr-drill-ci",
-  "preflight-config-check"
+  "preflight-config-check",
+  "rls-policy-audit"
  ],
  "endpoints": {
   "health": "https://francobase-render.onrender.com/health",
