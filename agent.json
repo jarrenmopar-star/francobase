@@ -10,7 +10,8 @@
   "mcp-4-read-only-tools",
   "ghcr",
   "backup-integrity-verify",
-  "pitr-drill-ci"
+  "pitr-drill-ci",
+  "preflight-config-check"
  ],
  "endpoints": {
   "health": "https://francobase-render.onrender.com/health",
