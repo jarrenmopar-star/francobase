@@ -12,6 +12,7 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /health
+    autoDeploy: true
     envVars:
       - key: FB_JWT_SECRET
         generateValue: true
