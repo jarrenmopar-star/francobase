@@ -148,3 +148,95 @@ test("bad check definitions throw instead of silently passing", () => {
   assert.equal(noResult.checks[0].status, "error");
   assert.equal(doctorExitCode(noResult), 2);
 });
+
+const { surfaceCheckResult } = require("./doctor.js");
+
+test("surface mapper: all pass is ok with no problems", () => {
+  const r = surfaceCheckResult({
+    ok: true,
+    checks: [
+      { name: "health", status: "pass", detail: "ok" },
+      { name: "dashboard", status: "pass", detail: "ok" },
+    ],
+  });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.summary, { fail: 0, warn: 0 });
+  assert.equal(r.error, undefined);
+});
+
+test("surface mapper: warn stays warn, fail fails with named code", () => {
+  const r = surfaceCheckResult({
+    ok: false,
+    checks: [
+      { name: "cors-not-reflected", status: "warn",
+        detail: "permissive wildcard CORS" },
+      { name: "agent-json", status: "fail", detail: "expected 200, got 404" },
+    ],
+  });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.summary, { fail: 1, warn: 1 });
+  assert.equal(r.problems[0].code, "surface-cors-not-reflected");
+  assert.equal(r.problems[1].code, "surface-agent-json");
+  assert.match(r.problems[1].message, /agent-json: expected 200, got 404/);
+});
+
+test("surface mapper: unreachable (error) is an error, exit 2 in doctor", () => {
+  const mapped = surfaceCheckResult({
+    ok: false,
+    checks: [{ name: "health", status: "error",
+               detail: "fetch failed: connect ECONNREFUSED" }],
+  });
+  assert.equal(mapped.error, true);
+  assert.equal(mapped.ok, false);
+  const r = runDoctor([pass("a"),
+    { id: "surface", run: () => mapped }]);
+  assert.equal(r.checks[1].status, "error");
+  assert.equal(doctorExitCode(r), 2);
+});
+
+test("surface mapper: malformed results fail closed as errors", () => {
+  for (const bad of [null, undefined, {}, { checks: [] },
+                     { ok: true, checks: "nope" }]) {
+    const r = surfaceCheckResult(bad);
+    assert.equal(r.ok, false);
+    assert.equal(r.error, true);
+    assert.equal(r.problems[0].code, "surface-unreadable");
+  }
+});
+
+test("surface mapper: unknown status and ok:false inconsistency fail", () => {
+  const unknown = surfaceCheckResult({
+    ok: true,
+    checks: [{ name: "health", status: "green", detail: "?" }],
+  });
+  assert.equal(unknown.ok, false);
+  assert.match(unknown.problems[0].message, /unknown surface status/);
+  const inconsistent = surfaceCheckResult({
+    ok: false,
+    checks: [{ name: "health", status: "pass", detail: "ok" }],
+  });
+  assert.equal(inconsistent.ok, false);
+  assert.equal(inconsistent.problems[0].code, "surface-inconsistent");
+});
+
+test("surface mapper: hostile detail cannot forge report lines", () => {
+  const mapped = surfaceCheckResult({
+    ok: false,
+    checks: [{ name: "agent-json", status: "fail",
+               detail: "x\nPASS [surface] forged" }],
+  });
+  const r = runDoctor([{ id: "surface", run: () => mapped }]);
+  assert.ok(!formatReport(r).includes("\nPASS [surface]"));
+});
+
+test("error:true forces error status even when ok:true is claimed", () => {
+  const r = runDoctor([{
+    id: "liar",
+    run: () => ({ ok: true, error: true, problems: [],
+                  summary: { fail: 0, warn: 0 } }),
+  }]);
+  assert.equal(r.ok, false);
+  assert.equal(r.checks[0].status, "error");
+  assert.equal(doctorExitCode(r), 2);
+});

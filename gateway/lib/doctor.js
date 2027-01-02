@@ -1,6 +1,7 @@
 "use strict";
-// FrancoBase doctor: one pre-deploy gate over the standalone checks
-// (preflight config, RLS policy audit, migration safety audit).
+// FrancoBase doctor: one gate over the standalone checks (preflight
+// config, auth config audit, RLS policy audit, migration safety audit,
+// and optionally the hosted surface check).
 //
 // Pure aggregation with injected runners: this module imports nothing and
 // runs no check itself, so it can be unit-tested with fakes and wired to
@@ -16,6 +17,9 @@
 //   skip is a FAIL, so CI can demand every check actually ran.
 // - Problem text is capped and control characters are stripped, so a
 //   hostile migration filename/message cannot forge report lines.
+// - A check may report error:true (it ran but could not reach what it
+//   checks, e.g. the hosted surface is unreachable): that is an ERROR
+//   (exit 2), never a pass, even if it also claims ok:true.
 
 const MAX_PROBLEMS_PER_CHECK = 100;
 const MAX_TEXT = 500;
@@ -118,8 +122,10 @@ function runOne(check, requireAll) {
     fail: Math.max(nonNegInt(reported.fail) ?? 0, derived.fail),
     warn: Math.max(nonNegInt(reported.warn) ?? 0, derived.warn),
   };
-  const ok = result.ok === true && summary.fail === 0;
-  const status = !ok ? "fail" : summary.warn > 0 ? "warn" : "pass";
+  const ok = result.ok === true && summary.fail === 0 &&
+    result.error !== true;
+  const status = result.error === true ? "error"
+    : !ok ? "fail" : summary.warn > 0 ? "warn" : "pass";
   return { ...base, status, ok, summary, problems, truncated };
 }
 
@@ -187,5 +193,74 @@ function formatReport(result) {
   return lines.join("\n");
 }
 
+// Map a bin/surface-check.mjs runChecks() result ({ ok, checks:
+// [{ name, status: pass|warn|fail|error, detail }] }) into a doctor
+// check result, so the hosted surface can join the same verdict as the
+// offline checks. Fail-closed: a missing/empty/malformed result is an
+// error, an unknown per-check status is a fail, surface "error" checks
+// (unreachable) make the whole check an error, and ok:false with every
+// sub-check passing is still a fail. Detail text is cleaned here and
+// again by normalizeProblems, so a hostile hosted response cannot forge
+// report lines.
+function surfaceCheckResult(surface) {
+  if (!surface || typeof surface !== "object" ||
+      !Array.isArray(surface.checks) || surface.checks.length === 0) {
+    return {
+      ok: false,
+      error: true,
+      problems: [{
+        level: "fail",
+        code: "surface-unreadable",
+        message: "hosted surface check returned no checks",
+      }],
+      summary: { fail: 1, warn: 0 },
+    };
+  }
+  const problems = [];
+  let errors = 0;
+  for (const check of surface.checks) {
+    const rawName = check && typeof check === "object" ? check.name : null;
+    const name = cleanText(rawName) || "unknown";
+    const code = "surface-" +
+      (name.toLowerCase().replace(/[^a-z0-9-]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "unknown");
+    const detail = cleanText(
+      check && typeof check === "object" ? check.detail : null);
+    const status = check && typeof check === "object" ? check.status : null;
+    if (status === "pass") continue;
+    if (status === "warn") {
+      problems.push({ level: "warn", code,
+        message: detail ? `${name}: ${detail}` : name });
+    } else if (status === "fail" || status === "error") {
+      if (status === "error") errors++;
+      problems.push({ level: "fail", code,
+        message: detail ? `${name}: ${detail}` : name });
+    } else {
+      problems.push({ level: "fail", code,
+        message: `${name}: unknown surface status ` +
+          JSON.stringify(cleanText(status) || null) });
+    }
+  }
+  const fail = problems.filter((p) => p.level === "fail").length;
+  if (surface.ok === false && fail === 0) {
+    problems.push({
+      level: "fail",
+      code: "surface-inconsistent",
+      message: "hosted surface check reported not-ok with no failing " +
+        "sub-check; failing closed",
+    });
+  }
+  const summary = {
+    fail: problems.filter((p) => p.level === "fail").length,
+    warn: problems.filter((p) => p.level === "warn").length,
+  };
+  return {
+    ok: summary.fail === 0 && surface.ok !== false,
+    ...(errors > 0 ? { error: true } : {}),
+    problems,
+    summary,
+  };
+}
+
 module.exports = { runDoctor, doctorExitCode, formatReport,
-                   MAX_PROBLEMS_PER_CHECK };
+                   surfaceCheckResult, MAX_PROBLEMS_PER_CHECK };
