@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // FrancoBase doctor CLI: one gate over preflight (config), auth-audit
 // (auth config), rls-audit and migration-audit (SQL), plus the hosted
-// surface check when --surface is given (offline by default). The
+// surface check when --surface is given (offline by default) and the
+// storage bucket audit when --buckets=PATH is given. The
 // env is loaded once and the identical values feed preflight and
 // auth-audit; the SQL files are loaded once and the identical set feeds
 // both SQL audits, so paired checks can never disagree about what was
@@ -18,6 +19,7 @@ const { parseEnvFile, checkPreflight } = require("../gateway/lib/preflight.js");
 const { auditAuthConfig } = require("../gateway/lib/auth-audit.js");
 const { auditSqlFiles } = require("../gateway/lib/rls-audit.js");
 const { auditMigrations } = require("../gateway/lib/migration-audit.js");
+const { auditStorageConfig } = require("../gateway/lib/storage-audit.js");
 const { runDoctor, doctorExitCode, formatReport, surfaceCheckResult } =
   require("../gateway/lib/doctor.js");
 
@@ -28,7 +30,8 @@ audit + migration safety audit, one verdict. With no SQL paths, ./sql
 is used when it exists; the SQL audits are skipped (loudly) otherwise.
 Add --surface to also gate on the live hosted surface (health, agent
 discovery, backup-verify gating, CORS) in the same verdict; without
-it doctor makes no network requests.
+it doctor makes no network requests. Add --buckets=PATH to also gate
+on a storage bucket export (public-bucket size/mime policy).
 
   --file PATH    env file for preflight + auth-audit (default: ./.env
                  if it exists, otherwise the current process
@@ -44,6 +47,9 @@ it doctor makes no network requests.
   --surface-timeout-ms N
                  per-request surface timeout, 1-120000 (default
                  15000; requires --surface)
+  --buckets PATH bucket export JSON for the storage audit (also
+                 --buckets=PATH; only checked when given, like
+                 --surface, so existing CI verdicts do not change)
   --require-all  a skipped check fails the gate (for CI)
   --strict       warnings also exit 1
   --json         machine-readable output
@@ -76,6 +82,7 @@ let strict = false;
 let json = false;
 let surfaceUrl = null;
 let surfaceTimeoutMs = null;
+let bucketsPath = null;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--help" || a === "-h") { console.log(USAGE); process.exit(0); }
@@ -112,7 +119,16 @@ for (let i = 0; i < args.length; i++) {
       usageError("--surface-timeout-ms must be between 1 and 120000");
     }
   }
-  else if (a === "--file") {
+  else if (a === "--buckets" || a.startsWith("--buckets=")) {
+    if (bucketsPath !== null) usageError("--buckets given more than once");
+    if (a === "--buckets") {
+      if (i + 1 >= args.length) usageError("--buckets needs a path");
+      bucketsPath = args[++i];
+    } else {
+      bucketsPath = a.slice("--buckets=".length);
+      if (!bucketsPath) usageError("--buckets= needs a path");
+    }
+  } else if (a === "--file") {
     if (i + 1 >= args.length) usageError("--file needs a path");
     envFile = args[++i];
   } else if (a === "--schema") {
@@ -291,6 +307,31 @@ const checks = [
       : auditMigrations(sqlFiles),
   },
 ];
+
+// Storage buckets, only when an export is given (like --surface):
+// bucket rows live in the database, so there is no file doctor can
+// auto-detect, and existing --require-all CI must not start failing
+// on a check nobody opted into. A missing/unreadable/invalid export
+// is a usage/IO error (exit 2), never a silent skip.
+if (bucketsPath !== null) {
+  let st;
+  try { st = statSync(bucketsPath); } catch {
+    ioError(`cannot read bucket export: ${bucketsPath}`);
+  }
+  if (!st.isFile()) ioError(`bucket export is not a regular file: ${bucketsPath}`);
+  if (st.size > 1024 * 1024) ioError(`bucket export is larger than 1MB: ${bucketsPath}`);
+  let bucketInput;
+  try {
+    bucketInput = JSON.parse(readFileSync(bucketsPath, "utf8"));
+  } catch {
+    ioError(`bucket export is not valid JSON: ${bucketsPath}`);
+  }
+  checks.push({
+    id: "storage-audit",
+    title: "storage bucket audit",
+    run: () => auditStorageConfig(bucketInput, { production }),
+  });
+}
 
 // Hosted surface, only when asked: doctor stays offline by default.
 // Expected version comes from this repo's package.json, the same source
