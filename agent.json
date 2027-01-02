@@ -16,7 +16,8 @@
   "migration-safety-audit",
   "doctor-gate",
   "auth-config-audit",
-  "doctor-surface-check"
+  "doctor-surface-check",
+  "storage-config-audit"
  ],
  "endpoints": {
   "health": "https://francobase-render.onrender.com/health",
