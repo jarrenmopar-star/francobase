@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // FrancoBase doctor CLI: one pre-deploy gate over preflight (config),
-// rls-audit and migration-audit (SQL). The SQL files are loaded once and
-// the identical set feeds both audits, so the two can never disagree
-// about which migrations were checked.
+// auth-audit (auth config), rls-audit and migration-audit (SQL). The
+// env is loaded once and the identical values feed preflight and
+// auth-audit; the SQL files are loaded once and the identical set feeds
+// both SQL audits, so paired checks can never disagree about what was
+// checked.
 // Exit 0 = pass, 1 = fail (or warn with --strict), 2 = usage/IO error or
 // a check that could not run. Env values are never printed.
 import { createRequire } from "node:module";
@@ -11,6 +13,7 @@ import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const { parseEnvFile, checkPreflight } = require("../gateway/lib/preflight.js");
+const { auditAuthConfig } = require("../gateway/lib/auth-audit.js");
 const { auditSqlFiles } = require("../gateway/lib/rls-audit.js");
 const { auditMigrations } = require("../gateway/lib/migration-audit.js");
 const { runDoctor, doctorExitCode, formatReport } =
@@ -18,13 +21,16 @@ const { runDoctor, doctorExitCode, formatReport } =
 
 const USAGE = `Usage: node bin/doctor.mjs [options] [sql-file-or-dir ...]
 
-One pre-deploy gate: preflight config check + RLS policy audit +
-migration safety audit, one verdict. With no SQL paths, ./sql is used
-when it exists; the SQL audits are skipped (loudly) otherwise.
+One pre-deploy gate: preflight config check + auth config audit +
+RLS policy audit + migration safety audit, one verdict. With no SQL
+paths, ./sql is used when it exists; the SQL audits are skipped
+(loudly) otherwise.
 
-  --file PATH    env file for preflight (default: ./.env if it exists,
-                 otherwise the current process environment)
-  --production   preflight stricter: unset/wildcard CORS fails
+  --file PATH    env file for preflight + auth-audit (default: ./.env
+                 if it exists, otherwise the current process
+                 environment)
+  --production   stricter: unset/wildcard CORS fails, dev-link echo
+                 and plaintext-http auth URLs fail
   --schema a,b   schemas for the RLS audit (default: public; repeatable)
   --force        RLS audit also warns when RLS is enabled but not FORCEd
   --require-all  a skipped check fails the gate (for CI)
@@ -98,36 +104,52 @@ function loadEnvFile(path) {
   return parseEnvFile(text);
 }
 
-function runPreflight() {
-  let env;
-  let extra = [];
+// Env loaded once; preflight and auth-audit see identical values.
+// Parse problems and the no-env-file warning are reported by preflight
+// only, so the same finding is never double-counted.
+let envCache = null;
+function loadEnvOnce() {
+  if (envCache !== null) return envCache;
   if (envFile !== null) {
     const parsed = loadEnvFile(envFile);
-    env = parsed.env;
-    extra = parsed.problems;
+    envCache = { env: parsed.env, extra: parsed.problems };
   } else {
     let hasDotEnv = false;
     try { hasDotEnv = statSync(".env").isFile(); } catch { hasDotEnv = false; }
     if (hasDotEnv) {
       const parsed = loadEnvFile(".env");
-      env = parsed.env;
-      extra = parsed.problems;
+      envCache = { env: parsed.env, extra: parsed.problems };
     } else {
-      env = process.env;
-      extra = [{
-        level: "warn", code: "no-env-file", name: null,
-        message: "no ./.env found; checked the current process " +
-          "environment instead",
-      }];
+      envCache = {
+        env: process.env,
+        extra: [{
+          level: "warn", code: "no-env-file", name: null,
+          message: "no ./.env found; checked the current process " +
+            "environment instead",
+        }],
+      };
     }
   }
-  const result = checkPreflight(env, { production });
+  return envCache;
+}
+
+function withExtra(result, extra) {
   const problems = [...extra, ...result.problems];
   const summary = {
     fail: problems.filter((p) => p.level === "fail").length,
     warn: problems.filter((p) => p.level === "warn").length,
   };
   return { ok: summary.fail === 0, problems, summary };
+}
+
+function runPreflight() {
+  const { env, extra } = loadEnvOnce();
+  return withExtra(checkPreflight(env, { production }), extra);
+}
+
+function runAuthAudit() {
+  const { env } = loadEnvOnce();
+  return auditAuthConfig(env, { production });
 }
 
 // --- SQL input, loaded once for both audits ---
@@ -189,6 +211,7 @@ const sqlSkipReason = sqlPaths.length === 0
 
 const checks = [
   { id: "preflight", title: "config preflight", run: runPreflight },
+  { id: "auth-audit", title: "auth config audit", run: runAuthAudit },
   {
     id: "rls-audit",
     title: "RLS policy audit",
