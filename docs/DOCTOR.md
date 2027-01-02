@@ -1,7 +1,8 @@
-# FrancoBase doctor — one pre-deploy gate
+# FrancoBase doctor — one gate, pre- and post-deploy
 
 `node bin/doctor.mjs` runs the four standalone pre-deploy checks and
-returns one verdict:
+returns one verdict; `--surface` adds the live hosted surface as a
+fifth check in the same verdict:
 
 1. **preflight** — `.env` config (required secrets present, random-looking,
    32+ chars, URL-safe, not reused; exact CORS origins; demo mode, PORT,
@@ -15,6 +16,13 @@ returns one verdict:
 4. **migration-audit** — the same SQL for destructive or lock-heavy
    statements (DROP, TRUNCATE, unbounded DELETE/UPDATE, `NOT NULL`
    without a default, non-concurrent index builds, renames).
+5. **surface** (only with `--surface`) — the hosted surface check
+   (`bin/surface-check.mjs`): health + version, `agent.json` /
+   `.well-known/agent.json` discovery + ETag, `llms.txt`,
+   backup-verify gating (401/403 pass, 404 = stale deploy, 200 =
+   unauthenticated admin surface), dashboard, and CORS reflection.
+   Expected version comes from `package.json`, the same source the
+   standalone checker defaults to.
 
 The env is loaded **once** (preflight and auth-audit see identical
 values; parse findings are reported once, by preflight). The SQL files
@@ -29,11 +37,25 @@ node bin/doctor.mjs                      # ./.env (or process env) + ./sql if pr
 node bin/doctor.mjs migrations/          # explicit SQL paths (files or dirs)
 node bin/doctor.mjs --production --strict --require-all migrations/   # CI gate
 node bin/doctor.mjs --file .env.production --json migrations/
+node bin/doctor.mjs --surface migrations/          # + live hosted surface
+node bin/doctor.mjs --surface=https://staging.example.com --json
 ```
 
 Options: `--file PATH`, `--production`, `--schema a,b` (repeatable,
 default `public`), `--force` (warn when RLS is enabled but not FORCEd),
-`--require-all`, `--strict`, `--json`, `--help`.
+`--surface[=URL]`, `--surface-timeout-ms N` (1–120000, requires
+`--surface`), `--require-all`, `--strict`, `--json`, `--help`.
+
+Without `--surface`, doctor makes **no network requests** — the
+offline pre-deploy gate is unchanged, and `--require-all` in CI does
+not suddenly demand a live instance. `--surface` alone checks the
+hosted instance (`https://francobase-render.onrender.com`);
+`--surface=URL` checks yours. The URL must be http(s) with no
+credentials, query, or fragment (usage error otherwise), and only the
+origin/path is ever printed. A surface that cannot be reached is an
+`ERROR` (exit 2), never a pass; a reachable-but-wrong surface (stale
+deploy, version drift, reflected CORS) is a `FAIL` with each sub-check
+named (`surface-agent-json`, `surface-cors-not-reflected`, …).
 
 ## Skips, errors, exit codes
 
