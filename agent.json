@@ -15,7 +15,8 @@
   "rls-policy-audit",
   "migration-safety-audit",
   "doctor-gate",
-  "auth-config-audit"
+  "auth-config-audit",
+  "doctor-surface-check"
  ],
  "endpoints": {
   "health": "https://francobase-render.onrender.com/health",
