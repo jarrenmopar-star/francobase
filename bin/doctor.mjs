@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// FrancoBase doctor CLI: one pre-deploy gate over preflight (config),
-// auth-audit (auth config), rls-audit and migration-audit (SQL). The
+// FrancoBase doctor CLI: one gate over preflight (config), auth-audit
+// (auth config), rls-audit and migration-audit (SQL), plus the hosted
+// surface check when --surface is given (offline by default). The
 // env is loaded once and the identical values feed preflight and
 // auth-audit; the SQL files are loaded once and the identical set feeds
 // both SQL audits, so paired checks can never disagree about what was
@@ -10,21 +11,24 @@
 import { createRequire } from "node:module";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { runChecks as runSurfaceChecks } from "./surface-check.mjs";
 
 const require = createRequire(import.meta.url);
 const { parseEnvFile, checkPreflight } = require("../gateway/lib/preflight.js");
 const { auditAuthConfig } = require("../gateway/lib/auth-audit.js");
 const { auditSqlFiles } = require("../gateway/lib/rls-audit.js");
 const { auditMigrations } = require("../gateway/lib/migration-audit.js");
-const { runDoctor, doctorExitCode, formatReport } =
+const { runDoctor, doctorExitCode, formatReport, surfaceCheckResult } =
   require("../gateway/lib/doctor.js");
 
 const USAGE = `Usage: node bin/doctor.mjs [options] [sql-file-or-dir ...]
 
-One pre-deploy gate: preflight config check + auth config audit +
-RLS policy audit + migration safety audit, one verdict. With no SQL
-paths, ./sql is used when it exists; the SQL audits are skipped
-(loudly) otherwise.
+One gate: preflight config check + auth config audit + RLS policy
+audit + migration safety audit, one verdict. With no SQL paths, ./sql
+is used when it exists; the SQL audits are skipped (loudly) otherwise.
+Add --surface to also gate on the live hosted surface (health, agent
+discovery, backup-verify gating, CORS) in the same verdict; without
+it doctor makes no network requests.
 
   --file PATH    env file for preflight + auth-audit (default: ./.env
                  if it exists, otherwise the current process
@@ -33,6 +37,13 @@ paths, ./sql is used when it exists; the SQL audits are skipped
                  and plaintext-http auth URLs fail
   --schema a,b   schemas for the RLS audit (default: public; repeatable)
   --force        RLS audit also warns when RLS is enabled but not FORCEd
+  --surface[=URL] also run the hosted surface check (default URL:
+                 https://francobase-render.onrender.com; expected
+                 version from package.json). URL must be http(s)
+                 with no credentials, query, or fragment
+  --surface-timeout-ms N
+                 per-request surface timeout, 1-120000 (default
+                 15000; requires --surface)
   --require-all  a skipped check fails the gate (for CI)
   --strict       warnings also exit 1
   --json         machine-readable output
@@ -63,6 +74,8 @@ let requireForce = false;
 let requireAll = false;
 let strict = false;
 let json = false;
+let surfaceUrl = null;
+let surfaceTimeoutMs = null;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--help" || a === "-h") { console.log(USAGE); process.exit(0); }
@@ -71,6 +84,34 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--require-all") requireAll = true;
   else if (a === "--strict") strict = true;
   else if (a === "--json") json = true;
+  else if (a === "--surface" || a.startsWith("--surface=")) {
+    if (surfaceUrl !== null) usageError("--surface given more than once");
+    surfaceUrl = a === "--surface"
+      ? "https://francobase-render.onrender.com"
+      : a.slice("--surface=".length);
+    if (!surfaceUrl) usageError("--surface= needs a URL");
+  } else if (a === "--surface-timeout-ms" ||
+             a.startsWith("--surface-timeout-ms=")) {
+    if (surfaceTimeoutMs !== null) {
+      usageError("--surface-timeout-ms given more than once");
+    }
+    let value;
+    if (a === "--surface-timeout-ms") {
+      if (i + 1 >= args.length) {
+        usageError("--surface-timeout-ms needs a value");
+      }
+      value = args[++i];
+    } else {
+      value = a.slice("--surface-timeout-ms=".length);
+    }
+    if (!/^\d+$/.test(value)) {
+      usageError(`invalid --surface-timeout-ms: ${value}`);
+    }
+    surfaceTimeoutMs = Number(value);
+    if (surfaceTimeoutMs < 1 || surfaceTimeoutMs > 120000) {
+      usageError("--surface-timeout-ms must be between 1 and 120000");
+    }
+  }
   else if (a === "--file") {
     if (i + 1 >= args.length) usageError("--file needs a path");
     envFile = args[++i];
@@ -87,6 +128,27 @@ for (let i = 0; i < args.length; i++) {
 }
 if (schemas !== null && schemas.length === 0) {
   usageError("--schema was empty");
+}
+if (surfaceTimeoutMs !== null && surfaceUrl === null) {
+  usageError("--surface-timeout-ms requires --surface");
+}
+let surfaceBase = null;
+if (surfaceUrl !== null) {
+  let parsed;
+  try { parsed = new URL(surfaceUrl); } catch {
+    usageError(`invalid --surface URL: ${surfaceUrl}`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    usageError("--surface URL must be http or https");
+  }
+  if (parsed.username || parsed.password) {
+    usageError("--surface URL must not carry credentials");
+  }
+  if (parsed.search || parsed.hash) {
+    usageError("--surface URL must not carry a query or fragment");
+  }
+  surfaceBase = parsed.origin +
+    (parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/+$/, ""));
 }
 
 // --- preflight input (same contract as bin/preflight.mjs) ---
@@ -230,9 +292,55 @@ const checks = [
   },
 ];
 
+// Hosted surface, only when asked: doctor stays offline by default.
+// Expected version comes from this repo's package.json, the same source
+// bin/surface-check.mjs defaults to, so the two can never disagree.
+let surfaceExpectedVersion = null;
+if (surfaceBase !== null) {
+  try {
+    const pkg = JSON.parse(readFileSync(
+      new URL("../package.json", import.meta.url), "utf8"));
+    if (typeof pkg.version === "string" && pkg.version) {
+      surfaceExpectedVersion = pkg.version;
+    }
+  } catch { surfaceExpectedVersion = null; }
+  let surfaceResult;
+  try {
+    surfaceResult = surfaceCheckResult(await runSurfaceChecks({
+      baseUrl: surfaceBase,
+      expectedVersion: surfaceExpectedVersion,
+      timeoutMs: surfaceTimeoutMs ?? 15000,
+    }));
+  } catch {
+    // Generic on purpose: the thrown text is never copied (same rule
+    // as every other check), and unreachable means ERROR, not pass.
+    surfaceResult = {
+      ok: false,
+      error: true,
+      problems: [{
+        level: "fail",
+        code: "surface-unreachable",
+        message: `hosted surface check could not run against ` +
+          `${surfaceBase}; run bin/surface-check.mjs standalone ` +
+          "for details",
+      }],
+      summary: { fail: 1, warn: 0 },
+    };
+  }
+  checks.push({
+    id: "surface",
+    title: `hosted surface check (${surfaceBase})`,
+    run: () => surfaceResult,
+  });
+}
+
 const result = runDoctor(checks, { strict, requireAll });
 result.sql = { source: sqlFiles.length > 0 ? sqlSource : null,
                files: sqlFiles.length };
+if (surfaceBase !== null) {
+  result.surface = { base: surfaceBase,
+                     expectedVersion: surfaceExpectedVersion };
+}
 if (json) console.log(JSON.stringify(result, null, 1));
 else {
   console.log(formatReport(result));
