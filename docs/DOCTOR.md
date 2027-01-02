@@ -1,8 +1,9 @@
 # FrancoBase doctor — one gate, pre- and post-deploy
 
 `node bin/doctor.mjs` runs the four standalone pre-deploy checks and
-returns one verdict; `--surface` adds the live hosted surface as a
-fifth check in the same verdict:
+returns one verdict; `--buckets=PATH` adds the storage bucket audit
+and `--surface` adds the live hosted surface, each as an extra check
+in the same verdict:
 
 1. **preflight** — `.env` config (required secrets present, random-looking,
    32+ chars, URL-safe, not reused; exact CORS origins; demo mode, PORT,
@@ -16,7 +17,14 @@ fifth check in the same verdict:
 4. **migration-audit** — the same SQL for destructive or lock-heavy
    statements (DROP, TRUNCATE, unbounded DELETE/UPDATE, `NOT NULL`
    without a default, non-concurrent index builds, renames).
-5. **surface** (only with `--surface`) — the hosted surface check
+5. **storage-audit** (only with `--buckets=PATH`) — a storage bucket
+   export (`storage.buckets` rows): public buckets with no size/mime
+   limits, scriptable mime types in public buckets (stored XSS on the
+   gateway origin), the seeded `private` bucket made public. Opt-in
+   like `--surface` (bucket rows live in the database, nothing to
+   auto-detect), so existing `--require-all` verdicts do not change.
+   Docs: `docs/STORAGE-AUDIT.md`.
+6. **surface** (only with `--surface`) — the hosted surface check
    (`bin/surface-check.mjs`): health + version, `agent.json` /
    `.well-known/agent.json` discovery + ETag, `llms.txt`,
    backup-verify gating (401/403 pass, 404 = stale deploy, 200 =
